@@ -183,14 +183,93 @@
   font-size: 0.72rem;
   font-weight: 500;
   color: var(--text3);
-  width: 20px;
-  text-align: right;
+  width: 22px;
+  text-align: center;
   flex-shrink: 0;
 }
 
 .rankTop {
   color: var(--gold);
   font-weight: 700;
+}
+
+/* PODIUM — top 3 */
+.place1 {
+  --medal: #e8cc6e;
+  --medal-hi: #fff1c2;
+  --medal-lo: #a8862e;
+  --medal-ink: #3a2a05;
+}
+
+.place2 {
+  --medal: #c9d3e0;
+  --medal-hi: #f4f7fb;
+  --medal-lo: #8592a5;
+  --medal-ink: #222b38;
+}
+
+.place3 {
+  --medal: #d49a6a;
+  --medal-hi: #f3cfae;
+  --medal-lo: #8f5a32;
+  --medal-ink: #3a1e0a;
+}
+
+.podium {
+  position: relative;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--medal) 11%, transparent) 0%,
+    color-mix(in srgb, var(--medal) 3%, transparent) 45%,
+    transparent 80%
+  );
+}
+
+.podium::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 18%;
+  bottom: 18%;
+  width: 2px;
+  border-radius: 0 2px 2px 0;
+  background: var(--medal);
+  opacity: 0.75;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--medal) 60%, transparent);
+}
+
+.podium:hover {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--medal) 16%, transparent) 0%,
+    color-mix(in srgb, var(--medal) 5%, transparent) 50%,
+    var(--bg3) 100%
+  );
+}
+
+.podium .rank {
+  height: 22px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--medal-ink);
+  background: radial-gradient(circle at 32% 28%, var(--medal-hi) 0%, var(--medal) 45%, var(--medal-lo) 100%);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--medal-hi) 35%, transparent),
+    0 2px 8px color-mix(in srgb, var(--medal) 30%, transparent);
+}
+
+.podium .avatar {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 3px color-mix(in srgb, var(--medal) 65%, transparent);
+}
+
+.podium .playerName {
+  color: color-mix(in srgb, var(--medal-hi) 30%, var(--text));
 }
 
 .avatar {

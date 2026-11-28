@@ -195,7 +195,10 @@ export default function HomePage() {
             {ratings.map((r, i) => {
               const av = avatarColor(r.name)
               return (
-                <div key={r.name} className={styles.playerRow}>
+                <div
+                  key={r.name}
+                  className={`${styles.playerRow} ${i < 3 ? `${styles.podium} ${[styles.place1, styles.place2, styles.place3][i]}` : ''}`}
+                >
                   <div className={`${styles.rank} ${i < 3 ? styles.rankTop : ''}`}>{i + 1}</div>
                   <div className={styles.avatar} style={{ background: av.bg, color: av.color }}>
                     {initials(r.name)}
