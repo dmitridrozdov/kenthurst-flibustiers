@@ -3,6 +3,7 @@ import { Id } from '../../convex/_generated/dataModel'
 export interface Match {
   _id?: Id<"matches">
   id?: string
+  _creationTime?: number
   date: string
   winner: string
   partner1: string
@@ -17,8 +18,6 @@ export interface PlayerRating {
   name: string
   rating: number
   gamesPlayed: number
-  recentGames: number
-  activityMultiplier: number
   ratingChange: number
 }
 

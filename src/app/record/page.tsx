@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
-import { calculateRatings } from '@/lib/ratings'
 import { Match } from '@/lib/types'
 import Nav from '@/components/Nav'
 import Footer from '@/components/Footer'
@@ -146,15 +145,10 @@ export default function RecordPage() {
     )
   }
 
-  const allRatings = calculateRatings(playersRaw, matches)
-  const maxGames = Math.max(...allRatings.map((r) => r.gamesPlayed), 0)
-  const threshold = maxGames * 0.2
-
-  const active = allRatings.filter((r) => r.gamesPlayed >= threshold && r.gamesPlayed > 0)
-  const provisional = allRatings.filter((r) => r.gamesPlayed > 0 && r.gamesPlayed < threshold)
-  const unstarted = allRatings.filter((r) => r.gamesPlayed === 0)
-
-  const players = [...active, ...provisional, ...unstarted].map((r) => r.name)
+  // regulars first: this season's most active players, then everyone else alphabetically
+  const counts: Record<string, number> = {}
+  for (const m of matches) for (const p of [m.winner, m.partner1, m.loser, m.partner2]) counts[p] = (counts[p] ?? 0) + 1
+  const players = [...playersRaw].sort((a, b) => (counts[b] ?? 0) - (counts[a] ?? 0) || a.localeCompare(b))
 
   const sameDay = matches.filter((m) => m.date === date)
 

@@ -1,102 +1,15 @@
 'use client'
 
-import { useQuery } from 'convex/react'
-import { api } from '../../convex/_generated/api'
-import { calculateRatings } from '@/lib/ratings'
-import { Match, PlayerRating } from '@/lib/types'
+import { PlayerRating } from '@/lib/types'
+import { UTR, splitLadder } from '@/lib/ladder'
+import { useLadders } from '@/lib/useLadders'
 import Nav from '@/components/Nav'
 import CountUp from '@/components/CountUp'
 import Footer from '@/components/Footer'
 import { initials, avatarColor } from '@/lib/avatar'
-import { useSeason } from '@/lib/season'
 import SeasonPicker from '@/components/SeasonPicker'
 import Link from 'next/link'
 import styles from './page.module.css'
-
-const MAX_RATING = 16.5
-const BASE_K = 0.15
-const VETERAN_K = 0.10
-const VETERAN_THRESHOLD = 20
-const STARTING_RATING = 4.0
-
-function buildHistory(player: string, matches: Match[]) {
-  const sorted = [...matches].sort((a, b) => a.date.localeCompare(b.date))
-  const history: { win: boolean; pts: number }[] = []
-
-  const ratings: Record<string, number> = {}
-  const recentGames: Record<string, number> = {}
-  const gamesPlayed: Record<string, number> = {}
-
-  for (const m of sorted) {
-    const all = [m.winner, m.partner1, m.loser, m.partner2]
-    all.forEach((p) => {
-      if (!(p in ratings)) {
-        ratings[p] = STARTING_RATING
-        recentGames[p] = 0
-        gamesPlayed[p] = 0
-      }
-    })
-
-    let wg = 0, lg = 0
-    for (const s of m.score.split(',')) {
-      const parts = s.trim().replace(/\(\d+\)/g, '').replace(/\s*draw\s*/gi, '').split('-').map(Number)
-      if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
-        wg += parts[0]
-        lg += parts[1]
-      }
-    }
-
-    const isDraw = m.score.toLowerCase().includes('draw') || wg === lg
-    const involved = all.includes(player)
-    const before = ratings[player]
-
-    // update ratings for all players to keep state correct for future matches
-    const total = wg + lg || 1
-
-    if (isDraw) {
-      const teamAAvg = (ratings[m.winner] + ratings[m.partner1]) / 2
-      const teamBAvg = (ratings[m.loser] + ratings[m.partner2]) / 2
-      const midpoint = (teamAAvg + teamBAvg) / 2
-
-      ;[m.winner, m.partner1, m.loser, m.partner2].forEach((p) => {
-        const k = gamesPlayed[p] >= VETERAN_THRESHOLD ? VETERAN_K : BASE_K
-        ratings[p] = parseFloat((ratings[p] + k * (midpoint - ratings[p])).toFixed(2))
-        gamesPlayed[p]++
-        const days = Math.floor((Date.now() - new Date(m.date).getTime()) / 86400000)
-        if (days <= 60) recentGames[p]++
-      })
-    } else {
-      const winPerf = MAX_RATING * Math.pow(wg / total, 1.2)
-      const losePerf = MAX_RATING * Math.pow(lg / total, 1.2)
-
-      ;[m.winner, m.partner1].forEach((p) => {
-        const mult = 1 + Math.min(0.30, recentGames[p] * 0.03)
-        const k = gamesPlayed[p] >= VETERAN_THRESHOLD ? VETERAN_K : BASE_K
-        ratings[p] = parseFloat(Math.min(MAX_RATING, ratings[p] + k * mult * (winPerf - ratings[p])).toFixed(2))
-        gamesPlayed[p]++
-        const days = Math.floor((Date.now() - new Date(m.date).getTime()) / 86400000)
-        if (days <= 60) recentGames[p]++
-      })
-
-      ;[m.loser, m.partner2].forEach((p) => {
-        const mult = 1 + Math.min(0.30, recentGames[p] * 0.03)
-        const k = gamesPlayed[p] >= VETERAN_THRESHOLD ? VETERAN_K : BASE_K
-        ratings[p] = parseFloat(Math.max(1.0, ratings[p] + k * (1 / mult) * (losePerf - ratings[p])).toFixed(2))
-        gamesPlayed[p]++
-        const days = Math.floor((Date.now() - new Date(m.date).getTime()) / 86400000)
-        if (days <= 60) recentGames[p]++
-      })
-    }
-
-    // actual rating delta: a narrow win can lower a rating, a close loss can raise it
-    if (involved) {
-      const delta = parseFloat((ratings[player] - before).toFixed(2))
-      history.push({ win: delta >= 0, pts: Math.abs(delta) })
-    }
-  }
-
-  return history.slice(-10)
-}
 
 type Form = { win: boolean; pts: number }[]
 
@@ -163,8 +76,8 @@ function PlayerRow({
       <div className={styles.playerInfo}>
         <div className={styles.playerName}>{r.name}</div>
         {form && form.length > 0 && (
-          <div className={styles.form} aria-label="Last 10 rating changes, most recent first">
-            {[...form].reverse().map((h, i) => (
+          <div className={styles.form} aria-label="Rating change from each match on the latest match day">
+            {form.map((h, i) => (
               <span
                 key={i}
                 className={`${styles.formChip} ${h.win ? styles.formUp : styles.formDown}`}
@@ -177,7 +90,7 @@ function PlayerRow({
         )}
       </div>
       <div className={styles.ratingCol}>
-        <div className={styles.rating}>{variant === 'unstarted' ? '4.00' : r.rating.toFixed(2)}</div>
+        <div className={styles.rating}>{r.rating.toFixed(2)}</div>
         {variant !== 'unstarted' && (
           <div className={`${styles.delta} ${r.ratingChange >= 0 ? styles.pos : styles.neg}`}>
             {signed(r.ratingChange)}
@@ -234,25 +147,24 @@ function LoadingState() {
 
 // ── PAGE ──────────────────────────────────────────────────────
 export default function HomePage() {
-  const players = useQuery(api.players.list)
-  const { season, current, seasons, previous, isCurrent, setSeason } = useSeason()
-  const matches = useQuery(api.matches.listBySeason, season ? { season } : 'skip')
-  // when a new season has no matches yet, show last season's champion instead
-  const showLastChampion = isCurrent && !!previous && matches !== undefined && matches.length === 0
-  const lastMatches = useQuery(api.matches.listBySeason, showLastChampion && previous ? { season: previous } : 'skip')
+  const { players, matches: allMatches, ladderFor, season, current, seasons, previous, isCurrent, setSeason } = useLadders()
 
-  if (players === undefined || matches === undefined || !season) return <LoadingState />
+  if (!players || !allMatches || !ladderFor || !season) return <LoadingState />
 
-  const allRatings = calculateRatings(players, matches)
-  const maxGames = Math.max(...allRatings.map(r => r.gamesPlayed), 0)
-  const threshold = maxGames * 0.2
+  const matches = allMatches.filter(m => m.season === season)
+  const ladder = ladderFor(season)
+  const { ranked: ratings, provisional, unstarted, threshold } = splitLadder(ladder.ratings)
 
-  const ratings = allRatings.filter(r => r.gamesPlayed >= threshold && r.gamesPlayed > 0)
-  const provisional = allRatings.filter(r => r.gamesPlayed > 0 && r.gamesPlayed < threshold)
-  const unstarted = allRatings.filter(r => r.gamesPlayed === 0)
-
+  // the boxes show each match's rating change on the latest match day only
   const history: Record<string, Form> = {}
-  players.forEach((p) => { history[p] = buildHistory(p, matches) })
+  for (const [name, points] of Object.entries(ladder.history)) {
+    history[name] = points
+      .filter(p => p.date === ladder.latestDate)
+      .map(p => ({ win: p.delta >= 0, pts: Math.abs(p.delta) }))
+  }
+  const latestLabel = ladder.latestDate
+    ? new Date(ladder.latestDate).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })
+    : null
 
   const thisMonth = matches.filter((m) => {
     const d = new Date(m.date)
@@ -263,12 +175,9 @@ export default function HomePage() {
   const [leader, second, third] = ratings
   const matchDays = new Set(matches.map(m => m.date)).size
 
-  const lastChampion = showLastChampion && lastMatches && lastMatches.length > 0
-    ? (() => {
-        const last = calculateRatings(players, lastMatches)
-        const most = Math.max(...last.map(r => r.gamesPlayed), 0)
-        return last.find(r => r.gamesPlayed > 0 && r.gamesPlayed >= most * 0.2)
-      })()
+  // when a new season has no matches yet, show last season's champion instead
+  const lastChampion = isCurrent && previous && matches.length === 0
+    ? splitLadder(ladderFor(previous).ratings).ranked[0]
     : undefined
 
   return (
@@ -371,13 +280,15 @@ export default function HomePage() {
               {isCurrent ? 'Doubles Ladder' : `${season} final ladder`}
             </h2>
             <span className={styles.sectionBadge}>
-              {isCurrent ? 'UTR-style · Activity bonus' : 'Season complete'}
+              {ladder.system === 'utr'
+                ? (isCurrent ? 'UTR-style' : 'Season complete · UTR-style')
+                : 'Season complete · original system'}
             </span>
           </div>
 
           {ratings.length > 0 ? (
             <div className={styles.ladder}>
-              <LadderHead left="Player · Form" right="Games" />
+              <LadderHead left={latestLabel ? `Player · ${latestLabel} matches` : 'Player'} right="Games" />
               <ol className={styles.rows}>
                 {ratings.map((r, i) => (
                   <PlayerRow key={r.name} r={r} index={i} rank={i + 1} form={history[r.name]} variant="ranked" />
@@ -391,7 +302,7 @@ export default function HomePage() {
               </p>
               <p className={styles.freshText}>
                 {isCurrent
-                  ? 'The ladder is fresh: everyone starts at 4.00. Record the first match to get it moving.'
+                  ? `New season, new UTR-style ratings. Everyone starts from their ${previous ?? 'previous'} rating (new players at ${UTR.START.toFixed(2)}). Record the first match to get the ladder moving.`
                   : 'Nothing was recorded this season.'}
               </p>
               <div className={styles.freshActions}>
@@ -412,7 +323,7 @@ export default function HomePage() {
                 <p className={styles.subNote}>Fewer than {Math.ceil(threshold)} games played, not yet ranked</p>
               </div>
               <div className={styles.ladder}>
-                <LadderHead left="Player · Form" right="Games" />
+                <LadderHead left={latestLabel ? `Player · ${latestLabel} matches` : 'Player'} right="Games" />
                 <ul className={styles.rows}>
                   {provisional.map((r, i) => (
                     <PlayerRow key={r.name} r={r} index={i} form={history[r.name]} variant="provisional" />
@@ -426,7 +337,11 @@ export default function HomePage() {
             <>
               <div className={styles.subHeader}>
                 <h3 className={styles.subTitle}>Yet to play</h3>
-                <p className={styles.subNote}>Everyone starts at 4.00</p>
+                <p className={styles.subNote}>
+                  {ladder.system === 'utr' && previous
+                    ? `Starting from their ${previous} rating; new players start at ${UTR.START.toFixed(2)}`
+                    : 'Everyone starts at 4.00'}
+                </p>
               </div>
               <div className={styles.ladder}>
                 <ul className={styles.rows}>
@@ -446,37 +361,49 @@ export default function HomePage() {
                 <path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </summary>
-            <div className={styles.explainerBody}>
-              <p className={styles.explainerText}>
-                A UTR-inspired system with an activity bonus that rewards players who show up
-                consistently. Your partner&apos;s rating and your own recent activity both influence
-                how fast you gain or lose points.
-              </p>
-              <pre className={styles.formula}>{`Scale        = 1.0 – 16.5  (UTR-style, starting rating 4.0)
-Performance  = 16.5 × (gamesWon / totalGames)^1.2
-New Rating   = OldRating + K × ActivityMult × (Performance − OldRating)
-ActivityMult = 1.0 + min(0.30, matchesLast60Days × 0.03)  →  wins boosted, losses softened
-K            = 0.15 (0.10 after 20 games for stability)
-Draw         = both pairs move toward midpoint of team averages`}</pre>
-              <div className={styles.factorsGrid}>
-                <div className={styles.factorCard}>
-                  <div className={styles.factorName}>UTR Scale</div>
-                  <div className={styles.factorDesc}>Ratings run 1.0 – 16.5. Everyone starts at 4.0. Top club players typically settle between 6 and 10.</div>
-                </div>
-                <div className={styles.factorCard}>
-                  <div className={styles.factorName}>Performance Score</div>
-                  <div className={styles.factorDesc}>Based on games won vs lost across all sets. 6-0 is far more rewarding than 7-5. Exponent of 1.2 amplifies dominant wins.</div>
-                </div>
-                <div className={styles.factorCard}>
-                  <div className={styles.factorName}>Activity Bonus</div>
-                  <div className={styles.factorDesc}>+3% per match in last 60 days, capped at +30%. Boosts wins and softens losses — regulars benefit most.</div>
-                </div>
-                <div className={styles.factorCard}>
-                  <div className={styles.factorName}>Doubles Split</div>
-                  <div className={styles.factorDesc}>Both partners move toward the same performance score. Draws move both pairs toward their combined average.</div>
+            {ladder.system === 'utr' ? (
+              <div className={styles.explainerBody}>
+                <p className={styles.explainerText}>
+                  A UTR-style system: your rating is the level you&apos;ve been playing at recently,
+                  measured against who you played. Beating stronger pairs moves you up; ratings only
+                  change when a match is recorded.
+                </p>
+                <pre className={styles.formula}>{`Team strength = average of both partners' ratings
+Match rating  = opponents' strength + (share of games won − 50%) × ${UTR.SCALE}
+Your result   = your rating + (team's match rating − your team's strength)
+Your rating   = average of your last ${UTR.WINDOW} results, newer ones counting more`}</pre>
+                <div className={styles.factorsGrid}>
+                  <div className={styles.factorCard}>
+                    <div className={styles.factorName}>Who you play</div>
+                    <div className={styles.factorDesc}>Win 6-4 against a pair rated 6.0 and your team played at {(6 + 0.1 * UTR.SCALE).toFixed(1)}. The same score against a 4.0 pair is worth {(4 + 0.1 * UTR.SCALE).toFixed(1)}.</div>
+                  </div>
+                  <div className={styles.factorCard}>
+                    <div className={styles.factorName}>Every game counts</div>
+                    <div className={styles.factorDesc}>It&apos;s the share of games that matters, so a close loss can still raise your rating and a narrow win against a weaker pair can lower it.</div>
+                  </div>
+                  <div className={styles.factorCard}>
+                    <div className={styles.factorName}>Partners</div>
+                    <div className={styles.factorDesc}>Both partners are credited with how far the team played above or below its own strength, so a strong player isn&apos;t pulled down for pairing with a newer one.</div>
+                  </div>
+                  <div className={styles.factorCard}>
+                    <div className={styles.factorName}>Each season</div>
+                    <div className={styles.factorDesc}>You start from your final rating of the previous season, which fades out as new results come in. New players start at {UTR.START.toFixed(2)}.</div>
+                  </div>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div className={styles.explainerBody}>
+                <p className={styles.explainerText}>
+                  {season} used the club&apos;s original rating system, with an activity bonus for regular
+                  players. The ladder is frozen as it stood at the end of the season.
+                </p>
+                <pre className={styles.formula}>{`Performance  = 16.5 × (gamesWon / totalGames)^1.2
+New Rating   = OldRating + K × ActivityMult × (Performance − OldRating)
+ActivityMult = 1.0 + min(0.30, matchesLast60Days × 0.03)  →  wins boosted, losses softened
+K            = 0.15 (0.10 after 20 games)
+Draw         = both pairs move toward the midpoint of team averages`}</pre>
+              </div>
+            )}
           </details>
         </section>
       </main>
