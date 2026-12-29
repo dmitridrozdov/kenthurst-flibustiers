@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Nav from '@/components/Nav'
 import Footer from '@/components/Footer'
 import WeatherIcon from '@/components/WeatherIcon'
+import WeatherCharm from './WeatherCharm'
 import styles from './weather.module.css'
 
 // Kenthurst, NSW coordinates
@@ -418,6 +419,11 @@ export default function WeatherPage() {
         </Hero>
 
         <div className={styles.section}>
+          <WeatherCharm
+            maxTemp={maxTemp}
+            rainChance={Math.max(worst, weather.daily.precipitation_probability_max[todayIdx] ?? 0)}
+          />
+
           {/* TABS */}
           <div className={styles.toolbar}>
             <div className={styles.tabs} role="tablist" aria-label="Weather view">
