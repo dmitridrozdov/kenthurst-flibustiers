@@ -49,8 +49,15 @@
   to { opacity: 1; transform: none; }
 }
 
-.eyebrow {
+.eyebrowRow {
   grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+}
+
+.eyebrow {
   font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: 0.24em;

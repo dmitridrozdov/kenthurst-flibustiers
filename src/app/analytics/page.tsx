@@ -9,6 +9,8 @@ import { initials, avatarColor } from '@/lib/avatar'
 import Nav from '@/components/Nav'
 import Footer from '@/components/Footer'
 import CountUp from '@/components/CountUp'
+import { useSeason } from '@/lib/season'
+import SeasonPicker from '@/components/SeasonPicker'
 import styles from './analytics.module.css'
 
 const MAX_RATING = 16.5
@@ -439,12 +441,15 @@ function RecordBar({ wins, losses, draws }: { wins: number; losses: number; draw
 }
 
 // ── HERO ──────────────────────────────────────────────────────
-function Hero({ children }: { children?: React.ReactNode }) {
+function Hero({ children, eyebrow, picker }: { children?: React.ReactNode; eyebrow?: string; picker?: React.ReactNode }) {
   return (
     <header className={styles.hero}>
       <div className={styles.floodlight} aria-hidden="true" />
       <div className={styles.heroInner}>
-        <p className={styles.eyebrow}>Club analytics</p>
+        <div className={styles.eyebrowRow}>
+          <p className={styles.eyebrow}>{eyebrow ?? 'Club analytics'}</p>
+          {picker}
+        </div>
         <h1 className={styles.title}>
           By the <em>Numbers</em>
         </h1>
@@ -464,7 +469,8 @@ function readUrl(): { tab: Tab; player: string | null } {
 
 export default function AnalyticsPage() {
   const players = useQuery(api.players.list)
-  const matches = useQuery(api.matches.list)
+  const { season, current, seasons, isCurrent, setSeason } = useSeason()
+  const matches = useQuery(api.matches.listBySeason, season ? { season } : 'skip')
   const [tab, setTab] = useState<Tab>('players')
   const [selected, setSelected] = useState<string | null>(null)
   const [pairSort, setPairSort] = useState<'played' | 'winrate'>('played')
@@ -485,7 +491,10 @@ export default function AnalyticsPage() {
   }, [])
 
   function navigate(next: { tab: Tab; player: string | null }) {
-    const q = new URLSearchParams()
+    // start from the current address so the season choice is kept
+    const q = new URLSearchParams(window.location.search)
+    q.delete('tab')
+    q.delete('player')
     if (next.tab === 'pairs') q.set('tab', 'pairs')
     if (next.player) q.set('player', next.player)
     const qs = q.toString()
@@ -496,7 +505,7 @@ export default function AnalyticsPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  if (!players || !matches) return (
+  if (!players || !matches || !season) return (
     <>
       <Nav />
       <main aria-busy="true">
@@ -536,7 +545,17 @@ export default function AnalyticsPage() {
     <>
       <Nav />
       <main>
-        <Hero>
+        <Hero
+          eyebrow={`Club analytics · ${season} season`}
+          picker={<SeasonPicker seasons={seasons} season={season} current={current} onChange={(s) => {
+            // a different season goes back to the player list
+            const q = new URLSearchParams(window.location.search)
+            q.delete('player')
+            window.history.replaceState(null, '', q.toString() ? `?${q}` : window.location.pathname)
+            setSelected(null)
+            setSeason(s)
+          }} />}
+        >
           <dl className={styles.stats}>
             <div><dt>Active players</dt><dd><CountUp value={active.length} /></dd></div>
             <div><dt>Pairings</dt><dd><CountUp value={pairStats.length} delay={100} /></dd></div>
@@ -613,7 +632,11 @@ export default function AnalyticsPage() {
                   </button>
                 )
               })}
-              {active.length === 0 && <div className={styles.empty}>No matches recorded yet.</div>}
+              {active.length === 0 && (
+                <div className={styles.empty}>
+                  {isCurrent ? `No matches yet in ${season}. Stats appear after the first match.` : `No matches in ${season}.`}
+                </div>
+              )}
             </div>
           )}
 

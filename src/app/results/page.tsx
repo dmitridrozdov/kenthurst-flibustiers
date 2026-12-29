@@ -6,14 +6,19 @@ import Nav from '@/components/Nav'
 import Footer from '@/components/Footer'
 import CountUp from '@/components/CountUp'
 import ResultsList, { parseSets } from '@/components/ResultsList'
+import { useSeason } from '@/lib/season'
+import SeasonPicker from '@/components/SeasonPicker'
 import styles from './results.module.css'
 
-function Hero({ children }: { children?: React.ReactNode }) {
+function Hero({ children, eyebrow, picker }: { children?: React.ReactNode; eyebrow?: string; picker?: React.ReactNode }) {
   return (
     <header className={styles.hero}>
       <div className={styles.floodlight} aria-hidden="true" />
       <div className={styles.heroInner}>
-        <p className={styles.eyebrow}>{new Date().getFullYear()} Season</p>
+        <div className={styles.eyebrowRow}>
+          <p className={styles.eyebrow}>{eyebrow ?? 'Match results'}</p>
+          {picker}
+        </div>
         <h1 className={styles.title}>
           Match <em>Results</em>
         </h1>
@@ -24,9 +29,10 @@ function Hero({ children }: { children?: React.ReactNode }) {
 }
 
 export default function ResultsPage() {
-  const matches = useQuery(api.matches.list)
+  const { season, current, seasons, isCurrent, setSeason } = useSeason()
+  const matches = useQuery(api.matches.listBySeason, season ? { season } : 'skip')
 
-  if (matches === undefined) {
+  if (matches === undefined || !season) {
     return (
       <>
         <Nav />
@@ -57,7 +63,10 @@ export default function ResultsPage() {
     <>
       <Nav />
       <main>
-        <Hero>
+        <Hero
+          eyebrow={`${season} season${isCurrent ? '' : ' · complete'}`}
+          picker={<SeasonPicker seasons={seasons} season={season} current={current} onChange={setSeason} />}
+        >
           <dl className={styles.stats}>
             <div>
               <dt>Matches</dt>
@@ -74,7 +83,7 @@ export default function ResultsPage() {
           </dl>
         </Hero>
         <div className={styles.section}>
-          <ResultsList latest={latest} previous={previous} />
+          <ResultsList latest={latest} previous={previous} season={season} isCurrent={isCurrent} />
         </div>
       </main>
       <Footer />

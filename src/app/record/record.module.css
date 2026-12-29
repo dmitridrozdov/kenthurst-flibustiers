@@ -81,6 +81,11 @@
   color: var(--text2);
 }
 
+.seasonTag {
+  font-weight: 600;
+  color: var(--gold2);
+}
+
 /* ── LAYOUT ───────────────────────────────────────────────── */
 .section {
   max-width: 1080px;

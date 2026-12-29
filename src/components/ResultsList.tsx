@@ -100,10 +100,12 @@ function MatchDay({ date, matches, featured }: { date: string; matches: Match[];
 }
 
 export default function ResultsList({
-  latest, previous
+  latest, previous, season, isCurrent = true,
 }: {
   latest: Match[]
   previous: Match[]
+  season?: string
+  isCurrent?: boolean
 }) {
   const [open, setOpen] = useState(false)
 
@@ -121,8 +123,10 @@ export default function ResultsList({
     <>
       {latest.length === 0 ? (
         <div className={styles.empty}>
-          <p className={styles.emptyTitle}>No matches yet</p>
-          <p>Record the first result and it will appear here.</p>
+          <p className={styles.emptyTitle}>
+            {isCurrent ? `No matches yet${season ? ` in ${season}` : ''}` : `No matches in ${season}`}
+          </p>
+          <p>{isCurrent ? 'Record the first result of the season and it will appear here.' : 'Nothing was recorded this season.'}</p>
         </div>
       ) : (
         <MatchDay date={latest[0].date} matches={latest} featured />

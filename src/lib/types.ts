@@ -10,6 +10,7 @@ export interface Match {
   partner2: string
   score: string
   surface: 'Hard' | 'Grass' | 'Clay'
+  season?: string
 }
 
 export interface PlayerRating {
