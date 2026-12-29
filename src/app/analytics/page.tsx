@@ -1,11 +1,14 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
 import { calculateRatings } from '@/lib/ratings'
-import { Match } from '@/lib/types'
+import { Match, PlayerRating } from '@/lib/types'
+import { initials, avatarColor } from '@/lib/avatar'
 import Nav from '@/components/Nav'
+import Footer from '@/components/Footer'
+import CountUp from '@/components/CountUp'
 import styles from './analytics.module.css'
 
 const MAX_RATING = 16.5
@@ -13,25 +16,6 @@ const BASE_K = 0.15
 const VETERAN_K = 0.10
 const VETERAN_THRESHOLD = 20
 const STARTING_RATING = 4.0
-
-const AVATAR_COLORS = [
-  { bg: 'rgba(201,168,76,0.18)', color: '#c9a84c' },
-  { bg: 'rgba(74,130,184,0.18)', color: '#4a82b8' },
-  { bg: 'rgba(107,189,94,0.18)', color: '#6bbd5e' },
-  { bg: 'rgba(200,90,58,0.18)', color: '#c85a3a' },
-  { bg: 'rgba(160,110,210,0.18)', color: '#a87ad8' },
-  { bg: 'rgba(80,185,165,0.18)', color: '#4db8a8' },
-]
-
-function avatarColor(name: string) {
-  let h = 0
-  for (const c of name) h = (h * 31 + c.charCodeAt(0)) % AVATAR_COLORS.length
-  return AVATAR_COLORS[h]
-}
-
-function initials(name: string) {
-  return name.split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2)
-}
 
 function parseGames(score: string) {
   let wg = 0, lg = 0
@@ -111,6 +95,8 @@ function buildPlayerStats(player: string, matches: Match[]): PlayerStats {
 
       if (draw) {
         stats.draws++
+        stats.totalGamesWon += isWinner ? wg : lg
+        stats.totalGamesLost += isWinner ? lg : wg
         if (streakType === 'D') streakCount++
         else { streakType = 'D'; streakCount = 1 }
       } else if (isWinner) {
@@ -229,349 +215,629 @@ function getDayBoxes(ratingHistory: { date: string; rating: number }[]): { delta
   return boxes.reverse()
 }
 
-function RatingChart({
-  history,
-  dayChange,
-  uid,
-}: {
-  history: { date: string; rating: number }[]
-  dayChange: number
-  uid: string
-}) {
-  if (history.length < 2) return <div className={styles.chartEmpty}>Not enough data</div>
+// ── HELPERS ───────────────────────────────────────────────────
+type Point = { date: string; rating: number }
 
-  const W = 320, H = 80, PAD = 8
+function fmtDate(d: string, long = false) {
+  return new Date(d).toLocaleDateString('en-AU', long
+    ? { day: 'numeric', month: 'short', year: 'numeric' }
+    : { day: 'numeric', month: 'short' })
+}
+
+function signed(n: number) {
+  return `${n >= 0 ? '+' : '−'}${Math.abs(n).toFixed(2)}`
+}
+
+const PLACE_CLASS = [styles.place1, styles.place2, styles.place3]
+
+function Avatar({ name, size = 40 }: { name: string; size?: number }) {
+  const av = avatarColor(name)
+  return (
+    <span
+      className={styles.avatar}
+      style={{ background: av.bg, color: av.color, width: size, height: size, fontSize: Math.max(10, size * 0.28) }}
+    >
+      {initials(name)}
+    </span>
+  )
+}
+
+/** Width of an element in CSS pixels, kept up to date as it resizes. */
+function useWidth<T extends HTMLElement>() {
+  const ref = useRef<T>(null)
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    setWidth(el.clientWidth)
+    const ro = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return [ref, width] as const
+}
+
+function smoothPath(pts: { x: number; y: number }[]) {
+  return pts.reduce((d, p, i) => {
+    if (i === 0) return `M ${p.x} ${p.y}`
+    const prev = pts[i - 1]
+    const cx = (prev.x + p.x) / 2
+    return `${d} C ${cx} ${prev.y}, ${cx} ${p.y}, ${p.x} ${p.y}`
+  }, '')
+}
+
+// ── SPARKLINE (player cards) ──────────────────────────────────
+function Sparkline({ history, uid }: { history: Point[]; uid: string }) {
+  const [ref, width] = useWidth<HTMLDivElement>()
+  if (history.length < 2) return <div className={styles.sparkEmpty}>Rating trend appears after two matches</div>
+
+  const W = Math.max(width, 1)
+  const H = 64
+  const PAD = 6
   const ratings = history.map(h => h.rating)
-  const min = Math.min(...ratings) - 0.5
-  const max = Math.max(...ratings) + 0.5
+  const min = Math.min(...ratings) - 0.3
+  const max = Math.max(...ratings) + 0.3
   const range = max - min || 1
-
-  const points = history.map((h, i) => {
-    const x = PAD + (i / (history.length - 1)) * (W - PAD * 2)
-    const y = PAD + (1 - (h.rating - min) / range) * (H - PAD * 2)
-    return { x, y, rating: h.rating, date: h.date }
-  })
-
-  const pathD = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ')
-  const areaD = `${pathD} L ${points[points.length - 1].x} ${H} L ${points[0].x} ${H} Z`
-  const last = points[points.length - 1]
-  const color = dayChange >= 0 ? '#7dd16e' : '#ff6b4a'
-  const gradId = `cg_${uid.replace(/\s+/g, '_')}`
+  const pts = history.map((h, i) => ({
+    x: PAD + (i / (history.length - 1)) * (W - PAD * 2),
+    y: PAD + (1 - (h.rating - min) / range) * (H - PAD * 2),
+  }))
+  const line = smoothPath(pts)
+  const last = pts[pts.length - 1]
+  const gradId = `spark_${uid.replace(/\W+/g, '_')}`
 
   return (
-    <div className={styles.chartWrap}>
-      <svg viewBox={`0 0 ${W} ${H}`} className={styles.chart} preserveAspectRatio="none">
-        <defs>
-          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={color} stopOpacity="0.25" />
-            <stop offset="100%" stopColor={color} stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <path d={areaD} fill={`url(#${gradId})`} />
-        <path d={pathD} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        {points.map((p, i) => (
-          <circle key={i} cx={p.x} cy={p.y} r="2.5"
-            fill={color}
-            opacity={i === points.length - 1 ? 1 : 0.4}
-          />
-        ))}
-      </svg>
-      <div className={styles.chartLabels}>
-        <span>{history[0].date.slice(5)}</span>
-        <span className={dayChange >= 0 ? styles.trendUp : styles.trendDown}>
-          {dayChange >= 0 ? '↑' : '↓'} {dayChange >= 0 ? '+' : ''}{dayChange.toFixed(2)}
-        </span>
-        <span>{history[history.length - 1].date.slice(5)}</span>
-      </div>
+    <div ref={ref} className={styles.spark}>
+      {width > 0 && (
+        <svg width={W} height={H} aria-hidden="true">
+          <defs>
+            <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#e8cc6e" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="#e8cc6e" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <path d={`${line} L ${last.x} ${H} L ${pts[0].x} ${H} Z`} fill={`url(#${gradId})`} />
+          <path d={line} className={styles.sparkLine} />
+          <circle cx={last.x} cy={last.y} r="5" className={styles.sparkRing} />
+          <circle cx={last.x} cy={last.y} r="3" className={styles.sparkDot} />
+        </svg>
+      )}
     </div>
   )
 }
 
-function DayBoxes({ boxes }: { boxes: { delta: number }[] }) {
+// ── FULL RATING CHART (player detail) ─────────────────────────
+function RatingChart({ history }: { history: Point[] }) {
+  const [ref, width] = useWidth<HTMLDivElement>()
+  const [hover, setHover] = useState<number | null>(null)
+
+  if (history.length < 2) {
+    return <div className={styles.chartEmpty}>The rating chart appears after two matches.</div>
+  }
+
+  const W = Math.max(width, 1)
+  const H = 240
+  const PAD = { top: 16, right: 16, bottom: 30, left: 44 }
+  const innerW = W - PAD.left - PAD.right
+  const innerH = H - PAD.top - PAD.bottom
+
+  const ratings = history.map(h => h.rating)
+  const lo = Math.floor((Math.min(...ratings) - 0.25) * 2) / 2
+  const hi = Math.ceil((Math.max(...ratings) + 0.25) * 2) / 2
+  const range = hi - lo || 1
+  const step = range > 4 ? 1 : 0.5
+  const ticks: number[] = []
+  for (let t = lo; t <= hi + 1e-9; t += step) ticks.push(parseFloat(t.toFixed(2)))
+
+  const x = (i: number) => PAD.left + (i / (history.length - 1)) * innerW
+  const y = (r: number) => PAD.top + (1 - (r - lo) / range) * innerH
+  const pts = history.map((h, i) => ({ x: x(i), y: y(h.rating) }))
+  const line = smoothPath(pts)
+
+  // a few evenly spaced date labels that won't collide
+  const labelCount = Math.max(2, Math.min(6, Math.floor(innerW / 90)))
+  const labelIdx = Array.from(new Set(
+    Array.from({ length: labelCount }, (_, k) => Math.round((k / (labelCount - 1)) * (history.length - 1)))
+  ))
+
+  function onMove(e: React.PointerEvent<SVGSVGElement>) {
+    const rect = e.currentTarget.getBoundingClientRect()
+    const px = e.clientX - rect.left
+    const i = Math.round(((px - PAD.left) / innerW) * (history.length - 1))
+    setHover(Math.max(0, Math.min(history.length - 1, i)))
+  }
+
+  const h = hover !== null ? history[hover] : null
+  const prev = hover !== null && hover > 0 ? history[hover - 1].rating : STARTING_RATING
+  const tipLeft = hover !== null ? Math.min(Math.max(pts[hover].x, 70), W - 70) : 0
+
+  return (
+    <div ref={ref} className={styles.chartWrap}>
+      {width > 0 && (
+        <svg
+          width={W}
+          height={H}
+          className={styles.chart}
+          onPointerMove={onMove}
+          onPointerDown={onMove}
+          onPointerLeave={() => setHover(null)}
+          role="img"
+          aria-label={`Rating over ${history.length} matches, from ${history[0].rating.toFixed(2)} to ${history[history.length - 1].rating.toFixed(2)}`}
+        >
+          <defs>
+            <linearGradient id="detailGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#e8cc6e" stopOpacity="0.2" />
+              <stop offset="100%" stopColor="#e8cc6e" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+
+          {ticks.map(t => (
+            <g key={t}>
+              <line x1={PAD.left} x2={W - PAD.right} y1={y(t)} y2={y(t)} className={styles.gridLine} />
+              <text x={PAD.left - 10} y={y(t) + 4} textAnchor="end" className={styles.axisText}>{t.toFixed(1)}</text>
+            </g>
+          ))}
+
+          {labelIdx.map(i => (
+            <text key={i} x={x(i)} y={H - 8} textAnchor={i === 0 ? 'start' : i === history.length - 1 ? 'end' : 'middle'} className={styles.axisText}>
+              {fmtDate(history[i].date)}
+            </text>
+          ))}
+
+          <path d={`${line} L ${pts[pts.length - 1].x} ${PAD.top + innerH} L ${pts[0].x} ${PAD.top + innerH} Z`} fill="url(#detailGrad)" />
+          <path d={line} className={styles.chartLine} />
+
+          {hover !== null && (
+            <>
+              <line x1={pts[hover].x} x2={pts[hover].x} y1={PAD.top} y2={PAD.top + innerH} className={styles.crosshair} />
+              <circle cx={pts[hover].x} cy={pts[hover].y} r="6" className={styles.hoverRing} />
+              <circle cx={pts[hover].x} cy={pts[hover].y} r="4" className={styles.hoverDot} />
+            </>
+          )}
+          {hover === null && (
+            <>
+              <circle cx={pts[pts.length - 1].x} cy={pts[pts.length - 1].y} r="6" className={styles.hoverRing} />
+              <circle cx={pts[pts.length - 1].x} cy={pts[pts.length - 1].y} r="4" className={styles.hoverDot} />
+            </>
+          )}
+        </svg>
+      )}
+
+      {h && (
+        <div className={styles.tooltip} style={{ left: tipLeft }}>
+          <span className={styles.tooltipDate}>{fmtDate(h.date, true)}</span>
+          <span className={styles.tooltipValue}>{h.rating.toFixed(2)}</span>
+          <span className={h.rating - prev >= 0 ? styles.pos : styles.neg}>{signed(h.rating - prev)}</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function DayChips({ boxes }: { boxes: { delta: number }[] }) {
   if (boxes.length === 0) return null
   return (
-    <div className={styles.dayChangeRow}>
+    <div className={styles.chips} aria-label="Rating change per match on the latest match day">
       {boxes.map((b, i) => (
-        <div key={i} className={`${styles.dayBox} ${b.delta >= 0 ? styles.dayBoxWin : styles.dayBoxLoss}`}>
-          {b.delta >= 0 ? '+' : ''}{b.delta.toFixed(2)}
-        </div>
+        <span key={i} className={`${styles.chip} ${b.delta >= 0 ? styles.chipUp : styles.chipDown}`}>
+          {signed(b.delta)}
+        </span>
       ))}
     </div>
   )
 }
 
+function RecordBar({ wins, losses, draws }: { wins: number; losses: number; draws: number }) {
+  const total = wins + losses + draws || 1
+  return (
+    <div className={styles.recordBar} aria-hidden="true">
+      {wins > 0 && <span className={styles.recordWin} style={{ flexGrow: wins / total }} />}
+      {draws > 0 && <span className={styles.recordDraw} style={{ flexGrow: draws / total }} />}
+      {losses > 0 && <span className={styles.recordLoss} style={{ flexGrow: losses / total }} />}
+    </div>
+  )
+}
+
+// ── HERO ──────────────────────────────────────────────────────
+function Hero({ children }: { children?: React.ReactNode }) {
+  return (
+    <header className={styles.hero}>
+      <div className={styles.floodlight} aria-hidden="true" />
+      <div className={styles.heroInner}>
+        <p className={styles.eyebrow}>Club analytics</p>
+        <h1 className={styles.title}>
+          By the <em>Numbers</em>
+        </h1>
+        {children}
+      </div>
+    </header>
+  )
+}
+
+// ── PAGE ──────────────────────────────────────────────────────
+type Tab = 'players' | 'pairs'
+
+function readUrl(): { tab: Tab; player: string | null } {
+  const q = new URLSearchParams(window.location.search)
+  return { tab: q.get('tab') === 'pairs' ? 'pairs' : 'players', player: q.get('player') }
+}
+
 export default function AnalyticsPage() {
   const players = useQuery(api.players.list)
   const matches = useQuery(api.matches.list)
-  const [tab, setTab] = useState<'players' | 'pairs'>('players')
+  const [tab, setTab] = useState<Tab>('players')
   const [selected, setSelected] = useState<string | null>(null)
+  const [pairSort, setPairSort] = useState<'played' | 'winrate'>('played')
+  // true once we've pushed our own history entry, so "All players" can step back
+  const pushed = useRef(false)
+
+  // the selected player and tab live in the URL, so the phone's back button
+  // returns to the list and a player's page can be shared
+  useEffect(() => {
+    const sync = () => {
+      const { tab, player } = readUrl()
+      setTab(tab)
+      setSelected(player)
+    }
+    sync()
+    window.addEventListener('popstate', sync)
+    return () => window.removeEventListener('popstate', sync)
+  }, [])
+
+  function navigate(next: { tab: Tab; player: string | null }) {
+    const q = new URLSearchParams()
+    if (next.tab === 'pairs') q.set('tab', 'pairs')
+    if (next.player) q.set('player', next.player)
+    const qs = q.toString()
+    window.history.pushState(null, '', qs ? `?${qs}` : window.location.pathname)
+    pushed.current = true
+    setTab(next.tab)
+    setSelected(next.player)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
 
   if (!players || !matches) return (
     <>
       <Nav />
-      <div className={styles.loading}>Loading analytics…</div>
+      <main aria-busy="true">
+        <Hero />
+        <div className={styles.section}>
+          <div className={styles.grid}>
+            {Array.from({ length: 6 }).map((_, i) => <div key={i} className={`${styles.skel} ${styles.skelCard}`} />)}
+          </div>
+        </div>
+      </main>
     </>
   )
 
   const allRatings = calculateRatings(players, matches)
+  const active = allRatings.filter(r => r.gamesPlayed > 0)
+
+  // same ranking rule as the home page ladder
+  const maxGames = Math.max(...allRatings.map(r => r.gamesPlayed), 0)
+  const threshold = maxGames * 0.2
+  const rankOf: Record<string, number> = {}
+  allRatings
+    .filter(r => r.gamesPlayed > 0 && r.gamesPlayed >= threshold)
+    .forEach((r, i) => { rankOf[r.name] = i + 1 })
+
+  const statsOf: Record<string, PlayerStats> = {}
+  active.forEach(r => { statsOf[r.name] = buildPlayerStats(r.name, matches) })
+
   const pairStats = buildPairStats(matches)
-  const selectedStats = selected ? buildPlayerStats(selected, matches) : null
-  const selectedRating = allRatings.find(r => r.name === selected)
+  const sortedPairs = pairSort === 'played'
+    ? pairStats
+    : pairStats.filter(p => p.total >= 3).sort((a, b) => b.winRate - a.winRate || b.total - a.total)
+
+  const selectedRating = active.find(r => r.name === selected)
+  const selectedStats = selected && selectedRating ? statsOf[selected] : null
 
   return (
     <>
       <Nav />
       <main>
+        <Hero>
+          <dl className={styles.stats}>
+            <div><dt>Active players</dt><dd><CountUp value={active.length} /></dd></div>
+            <div><dt>Pairings</dt><dd><CountUp value={pairStats.length} delay={100} /></dd></div>
+            <div><dt>Matches</dt><dd><CountUp value={matches.length} delay={200} /></dd></div>
+          </dl>
+        </Hero>
+
         <div className={styles.section}>
-          <div className={styles.pageHeader}>
-            <h1 className={styles.title}>Analytics</h1>
-            <div className={styles.tabs}>
-              <button
-                className={`${styles.tab} ${tab === 'players' ? styles.tabActive : ''}`}
-                onClick={() => { setTab('players'); setSelected(null) }}
-              >
-                Players
-              </button>
-              <button
-                className={`${styles.tab} ${tab === 'pairs' ? styles.tabActive : ''}`}
-                onClick={() => { setTab('pairs'); setSelected(null) }}
-              >
-                Pairs
-              </button>
+          {!selectedStats && (
+            <div className={styles.toolbar}>
+              <div className={styles.tabs} role="tablist" aria-label="Analytics view">
+                <button
+                  role="tab"
+                  aria-selected={tab === 'players'}
+                  className={`${styles.tab} ${tab === 'players' ? styles.tabActive : ''}`}
+                  onClick={() => navigate({ tab: 'players', player: null })}
+                >
+                  Players
+                </button>
+                <button
+                  role="tab"
+                  aria-selected={tab === 'pairs'}
+                  className={`${styles.tab} ${tab === 'pairs' ? styles.tabActive : ''}`}
+                  onClick={() => navigate({ tab: 'pairs', player: null })}
+                >
+                  Pairs
+                </button>
+              </div>
+              {tab === 'pairs' && (
+                <div className={styles.sortGroup} role="group" aria-label="Sort pairs">
+                  <button className={`${styles.sortBtn} ${pairSort === 'played' ? styles.sortOn : ''}`} onClick={() => setPairSort('played')}>Most played</button>
+                  <button className={`${styles.sortBtn} ${pairSort === 'winrate' ? styles.sortOn : ''}`} onClick={() => setPairSort('winrate')}>Best win rate</button>
+                </div>
+              )}
             </div>
-          </div>
+          )}
 
           {/* ── PLAYER GRID ── */}
-          {tab === 'players' && !selected && (
-            <div className={styles.playerGrid}>
-              {allRatings.filter(r => r.gamesPlayed > 0).map((r, i) => {
-                const av = avatarColor(r.name)
-                const stats = buildPlayerStats(r.name, matches)
-                const boxes = getDayBoxes(stats.ratingHistory)
+          {tab === 'players' && !selectedStats && (
+            <div className={styles.grid}>
+              {active.map((r, i) => {
+                const stats = statsOf[r.name]
+                const rank = rankOf[r.name]
+                const podium = rank !== undefined && rank <= 3 ? PLACE_CLASS[rank - 1] : ''
                 return (
-                  <button key={r.name} className={styles.playerCard} onClick={() => setSelected(r.name)}>
-                    <div className={styles.playerCardTop}>
-                      <div className={styles.avatar} style={{ background: av.bg, color: av.color }}>
-                        {initials(r.name)}
+                  <button
+                    key={r.name}
+                    className={`${styles.playerCard} ${podium ? `${styles.podium} ${podium}` : ''}`}
+                    style={{ animationDelay: `${Math.min(i, 12) * 40}ms` }}
+                    onClick={() => navigate({ tab: 'players', player: r.name })}
+                  >
+                    <div className={styles.cardTop}>
+                      <Avatar name={r.name} />
+                      <div className={styles.cardWho}>
+                        <span className={styles.cardName}>{r.name}</span>
+                        <span className={styles.cardRating}>
+                          {r.rating.toFixed(2)}
+                          <span className={r.ratingChange >= 0 ? styles.pos : styles.neg}>{signed(r.ratingChange)}</span>
+                        </span>
                       </div>
-                      <div>
-                        <div className={styles.playerCardName}>{r.name}</div>
-                        <div className={styles.playerCardRating}>{r.rating.toFixed(2)}</div>
-                      </div>
-                      <div className={`${styles.rankBadge} ${i < 3 ? styles.rankBadgeTop : ''}`}>#{i + 1}</div>
+                      {rank !== undefined
+                        ? <span className={styles.rank}>{rank}</span>
+                        : <span className={styles.provTag}>Provisional</span>}
                     </div>
-                    <RatingChart history={stats.ratingHistory} dayChange={r.ratingChange} uid={r.name} />
-                    <DayBoxes boxes={boxes} />
-                    <div className={styles.statRow}>
-                      <div className={styles.statBox}>
-                        <div className={styles.statVal} style={{ color: 'var(--green-light)' }}>{stats.wins}</div>
-                        <div className={styles.statLbl}>Wins</div>
-                      </div>
-                      <div className={styles.statBox}>
-                        <div className={styles.statVal} style={{ color: 'var(--red)' }}>{stats.losses}</div>
-                        <div className={styles.statLbl}>Losses</div>
-                      </div>
-                      <div className={styles.statBox}>
-                        <div className={styles.statVal}>{stats.winRate}%</div>
-                        <div className={styles.statLbl}>Win rate</div>
-                      </div>
-                      <div className={styles.statBox}>
-                        <div className={styles.statVal}>{stats.gamesPlayed}</div>
-                        <div className={styles.statLbl}>Played</div>
-                      </div>
+                    <Sparkline history={stats.ratingHistory} uid={r.name} />
+                    <DayChips boxes={getDayBoxes(stats.ratingHistory)} />
+                    <div className={styles.cardStats}>
+                      <span><b>{stats.wins}</b> W</span>
+                      <span><b>{stats.losses}</b> L</span>
+                      {stats.draws > 0 && <span><b>{stats.draws}</b> D</span>}
+                      <span className={styles.cardStatsRight}><b>{stats.winRate}%</b> wins</span>
                     </div>
+                    <RecordBar wins={stats.wins} losses={stats.losses} draws={stats.draws} />
                   </button>
                 )
               })}
+              {active.length === 0 && <div className={styles.empty}>No matches recorded yet.</div>}
             </div>
           )}
 
           {/* ── PLAYER DETAIL ── */}
-          {tab === 'players' && selected && selectedStats && (
-            <div>
-              <button className={styles.back} onClick={() => setSelected(null)}>← Back</button>
-              <div className={styles.detailHeader}>
-                <div
-                  className={styles.avatar}
-                  style={{
-                    background: avatarColor(selected).bg,
-                    color: avatarColor(selected).color,
-                    width: 52,
-                    height: 52,
-                    fontSize: '1rem',
-                  }}
-                >
-                  {initials(selected)}
-                </div>
-                <div>
-                  <h2 className={styles.detailName}>{selected}</h2>
-                  <div className={styles.detailRating}>
-                    {selectedRating?.rating.toFixed(2)} UTR
-                  </div>
-                </div>
-                <div className={`${styles.streakBadge} ${
-                  selectedStats.streak.type === 'W' ? styles.streakW
-                  : selectedStats.streak.type === 'L' ? styles.streakL
-                  : styles.streakD
-                }`}>
-                  {selectedStats.streak.count}{selectedStats.streak.type} streak
-                </div>
-              </div>
+          {tab === 'players' && selectedStats && selectedRating && (
+            <PlayerDetail
+              rating={selectedRating}
+              stats={selectedStats}
+              rank={rankOf[selectedRating.name]}
+              onBack={() => pushed.current ? window.history.back() : navigate({ tab: 'players', player: null })}
+              onOpen={(name) => statsOf[name] && navigate({ tab: 'players', player: name })}
+            />
+          )}
 
-              {/* Rating over time */}
-              <div className={styles.detailCard}>
-                <div className={styles.detailCardTitle}>Rating over time</div>
-                <RatingChart
-                  history={selectedStats.ratingHistory}
-                  dayChange={selectedRating?.ratingChange ?? 0}
-                  uid={`detail_${selected}`}
-                />
-                <DayBoxes boxes={getDayBoxes(selectedStats.ratingHistory)} />
-              </div>
-
-              {/* Key stats */}
-              <div className={styles.statsGrid}>
-                <div className={styles.detailCard}>
-                  <div className={styles.detailCardTitle}>Record</div>
-                  <div className={styles.bigStatRow}>
-                    <div className={styles.bigStat}>
-                      <span style={{ color: 'var(--green-light)' }}>{selectedStats.wins}W</span>
+          {/* ── PAIRS ── */}
+          {tab === 'pairs' && (
+            <div className={styles.grid}>
+              {sortedPairs.map((p, i) => {
+                const [p1, p2] = p.pair.split(' / ')
+                return (
+                  <article key={p.pair} className={styles.pairCard} style={{ animationDelay: `${Math.min(i, 12) * 40}ms` }}>
+                    <div className={styles.cardTop}>
+                      <span className={styles.pairAvatars}>
+                        <Avatar name={p1} size={36} />
+                        <Avatar name={p2} size={36} />
+                      </span>
+                      <span className={styles.pairNames}>
+                        {p1} <span className={styles.amp}>&amp;</span> {p2}
+                      </span>
                     </div>
-                    <div className={styles.bigStat}>
-                      <span style={{ color: 'var(--red)' }}>{selectedStats.losses}L</span>
+                    <div className={styles.pairFigures}>
+                      <span className={styles.pairRate}>{p.winRate}<small>%</small></span>
+                      <span className={styles.pairRecord}>
+                        {p.wins}–{p.losses}{p.draws > 0 ? `–${p.draws}` : ''}
+                        <small>{p.total} {p.total === 1 ? 'match' : 'matches'}</small>
+                      </span>
                     </div>
-                    {selectedStats.draws > 0 && (
-                      <div className={styles.bigStat}>
-                        <span style={{ color: 'var(--text2)' }}>{selectedStats.draws}D</span>
-                      </div>
-                    )}
-                  </div>
-                  <div className={styles.winBar}>
-                    <div className={styles.winBarFill} style={{ width: `${selectedStats.winRate}%` }} />
-                  </div>
-                  <div className={styles.winBarLabel}>{selectedStats.winRate}% win rate</div>
-                </div>
-
-                <div className={styles.detailCard}>
-                  <div className={styles.detailCardTitle}>Games</div>
-                  <div className={styles.bigStatRow}>
-                    <div className={styles.bigStat}>
-                      <span style={{ color: 'var(--gold2)' }}>{selectedStats.totalGamesWon}</span>
-                      <div className={styles.bigStatLbl}>Won</div>
-                    </div>
-                    <div className={styles.bigStat}>
-                      <span style={{ color: 'var(--text3)' }}>{selectedStats.totalGamesLost}</span>
-                      <div className={styles.bigStatLbl}>Lost</div>
-                    </div>
-                  </div>
-                  <div className={styles.winBarLabel}>
-                    {selectedStats.totalGamesWon + selectedStats.totalGamesLost > 0
-                      ? `${Math.round(selectedStats.totalGamesWon / (selectedStats.totalGamesWon + selectedStats.totalGamesLost) * 100)}% games won`
-                      : '—'}
-                  </div>
-                </div>
-              </div>
-
-              {/* Partners */}
-              <div className={styles.detailCard}>
-                <div className={styles.detailCardTitle}>Partners</div>
-                {Object.entries(selectedStats.partners)
-                  .sort((a, b) => (b[1].wins + b[1].losses) - (a[1].wins + a[1].losses))
-                  .map(([name, rec]) => {
-                    const total = rec.wins + rec.losses
-                    const wr = total > 0 ? Math.round(rec.wins / total * 100) : 0
-                    const av = avatarColor(name)
-                    return (
-                      <div key={name} className={styles.partnerRow}>
-                        <div
-                          className={styles.avatar}
-                          style={{ background: av.bg, color: av.color, width: 28, height: 28, fontSize: '0.6rem' }}
-                        >
-                          {initials(name)}
-                        </div>
-                        <div className={styles.partnerName}>{name}</div>
-                        <div className={styles.partnerRecord}>
-                          <span style={{ color: 'var(--green-light)' }}>{rec.wins}W</span>
-                          <span style={{ color: 'var(--text3)' }}>/</span>
-                          <span style={{ color: 'var(--red)' }}>{rec.losses}L</span>
-                        </div>
-                        <div className={styles.miniBar}>
-                          <div className={styles.miniBarFill} style={{ width: `${wr}%` }} />
-                        </div>
-                        <div className={styles.partnerWr}>{wr}%</div>
-                      </div>
-                    )
-                  })}
-              </div>
-
-              {/* Best win */}
-              {selectedStats.bestWin && (
-                <div className={styles.detailCard}>
-                  <div className={styles.detailCardTitle}>Notable win</div>
-                  <div className={styles.bestWin}>
-                    <div className={styles.bestWinScore}>{selectedStats.bestWin.score}</div>
-                    <div className={styles.bestWinOpp}>vs {selectedStats.bestWin.opponent}</div>
-                    <div className={styles.bestWinDate}>{selectedStats.bestWin.date}</div>
-                  </div>
+                    <RecordBar wins={p.wins} losses={p.losses} draws={p.draws} />
+                  </article>
+                )
+              })}
+              {sortedPairs.length === 0 && (
+                <div className={styles.empty}>
+                  {pairSort === 'winrate'
+                    ? 'No pair has played 3 matches together yet.'
+                    : 'No pairs yet. Record a match to get started.'}
                 </div>
               )}
             </div>
           )}
-
-          {/* ── PAIRS TAB ── */}
-          {tab === 'pairs' && (
-            <div className={styles.pairsGrid}>
-              {pairStats.map((p) => {
-                const [p1, p2] = p.pair.split(' / ')
-                const av1 = avatarColor(p1)
-                const av2 = avatarColor(p2)
-                return (
-                  <div key={p.pair} className={styles.pairCard}>
-                    <div className={styles.pairAvatars}>
-                      <div className={styles.avatar} style={{ background: av1.bg, color: av1.color }}>
-                        {initials(p1)}
-                      </div>
-                      <div className={styles.avatar} style={{ background: av2.bg, color: av2.color, marginLeft: -10 }}>
-                        {initials(p2)}
-                      </div>
-                      <div className={styles.pairNames}>{p1} & {p2}</div>
-                    </div>
-                    <div className={styles.statRow} style={{ marginTop: '1rem' }}>
-                      <div className={styles.statBox}>
-                        <div className={styles.statVal} style={{ color: 'var(--green-light)' }}>{p.wins}</div>
-                        <div className={styles.statLbl}>Wins</div>
-                      </div>
-                      <div className={styles.statBox}>
-                        <div className={styles.statVal} style={{ color: 'var(--red)' }}>{p.losses}</div>
-                        <div className={styles.statLbl}>Losses</div>
-                      </div>
-                      <div className={styles.statBox}>
-                        <div className={styles.statVal}>{p.winRate}%</div>
-                        <div className={styles.statLbl}>Win rate</div>
-                      </div>
-                      <div className={styles.statBox}>
-                        <div className={styles.statVal}>{p.total}</div>
-                        <div className={styles.statLbl}>Played</div>
-                      </div>
-                    </div>
-                    <div className={styles.winBar} style={{ marginTop: '0.75rem' }}>
-                      <div className={styles.winBarFill} style={{ width: `${p.winRate}%` }} />
-                    </div>
-                  </div>
-                )
-              })}
-              {pairStats.length === 0 && (
-                <div className={styles.empty}>
-                  Not enough pair data yet — pairs need at least 1 match together.
-                </div>
-              )}
-            </div>
+          {tab === 'pairs' && pairSort === 'winrate' && sortedPairs.length > 0 && (
+            <p className={styles.note}>Pairs with at least 3 matches together. Win rate leaves out draws.</p>
           )}
         </div>
       </main>
-      <footer className={styles.footer}>
-        © 2026 <em>The Kenthurst Flibustiers</em> · Kenthurst, NSW · Play hard, play fair
-      </footer>
+      <Footer />
     </>
+  )
+}
+
+// ── PLAYER DETAIL ─────────────────────────────────────────────
+function PlayerDetail({
+  rating, stats, rank, onBack, onOpen,
+}: {
+  rating: PlayerRating
+  stats: PlayerStats
+  rank?: number
+  onBack: () => void
+  onOpen: (name: string) => void
+}) {
+  const podium = rank !== undefined && rank <= 3 ? PLACE_CLASS[rank - 1] : ''
+  const gamesTotal = stats.totalGamesWon + stats.totalGamesLost
+  const gamesPct = gamesTotal > 0 ? Math.round((stats.totalGamesWon / gamesTotal) * 100) : 0
+  const streakLabel = { W: 'win', L: 'loss', D: 'draw' }[stats.streak.type]
+
+  const partners = Object.entries(stats.partners)
+    .map(([name, r]) => ({ name, ...r, total: r.wins + r.losses }))
+    .sort((a, b) => b.total - a.total || b.wins - a.wins)
+  const opponents = Object.entries(stats.opponents)
+    .map(([name, r]) => ({ name, ...r, total: r.wins + r.losses }))
+    .filter(o => o.total > 0)
+    .sort((a, b) => b.total - a.total || b.wins - a.wins)
+    .slice(0, 6)
+
+  return (
+    <div className={styles.detail}>
+      <button className={styles.back} onClick={onBack}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M15 6l-6 6 6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        All players
+      </button>
+
+      <header className={`${styles.detailHeader} ${podium}`}>
+        <Avatar name={rating.name} size={64} />
+        <div className={styles.detailWho}>
+          <h2 className={styles.detailName}>{rating.name}</h2>
+          <p className={styles.detailMeta}>
+            {rank !== undefined ? <span className={podium ? styles.detailRankPodium : ''}>No. {rank} on the ladder</span> : 'Provisional'}
+            <span>{stats.gamesPlayed} matches</span>
+          </p>
+        </div>
+        <div className={styles.detailRatingBox}>
+          <span className={styles.detailRating}>{rating.rating.toFixed(2)}</span>
+          <span className={rating.ratingChange >= 0 ? styles.pos : styles.neg}>{signed(rating.ratingChange)} latest match day</span>
+        </div>
+      </header>
+
+      <section className={styles.panel}>
+        <div className={styles.panelHead}>
+          <h3 className={styles.panelTitle}>Rating over time</h3>
+          {stats.streak.count > 1 && (
+            <span className={`${styles.streak} ${stats.streak.type === 'W' ? styles.streakW : stats.streak.type === 'L' ? styles.streakL : styles.streakD}`}>
+              {stats.streak.count}-match {streakLabel} streak
+            </span>
+          )}
+        </div>
+        <RatingChart history={stats.ratingHistory} />
+        <DayChips boxes={getDayBoxes(stats.ratingHistory)} />
+        {stats.ratingHistory.length > 0 && (
+          <details className={styles.tableToggle}>
+            <summary>Show as a table</summary>
+            <div className={styles.tableScroll}>
+              <table className={styles.table}>
+                <thead><tr><th>Date</th><th>Rating</th><th>Change</th></tr></thead>
+                <tbody>
+                  {[...stats.ratingHistory].reverse().map((h, i, arr) => {
+                    const prev = arr[i + 1]?.rating ?? STARTING_RATING
+                    return (
+                      <tr key={i}>
+                        <td>{fmtDate(h.date, true)}</td>
+                        <td>{h.rating.toFixed(2)}</td>
+                        <td className={h.rating - prev >= 0 ? styles.pos : styles.neg}>{signed(h.rating - prev)}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        )}
+      </section>
+
+      <div className={styles.detailGrid}>
+        <section className={styles.panel}>
+          <h3 className={styles.panelTitle}>Record</h3>
+          <div className={styles.bigFigures}>
+            <span><b className={styles.pos}>{stats.wins}</b> won</span>
+            <span><b className={styles.neg}>{stats.losses}</b> lost</span>
+            {stats.draws > 0 && <span><b>{stats.draws}</b> drawn</span>}
+          </div>
+          <RecordBar wins={stats.wins} losses={stats.losses} draws={stats.draws} />
+          <p className={styles.panelNote}>{stats.winRate}% of matches won</p>
+        </section>
+
+        <section className={styles.panel}>
+          <h3 className={styles.panelTitle}>Games</h3>
+          <div className={styles.bigFigures}>
+            <span><b className={styles.gold}>{stats.totalGamesWon}</b> won</span>
+            <span><b>{stats.totalGamesLost}</b> lost</span>
+          </div>
+          <div className={styles.recordBar} aria-hidden="true">
+            {stats.totalGamesWon > 0 && <span className={styles.recordGold} style={{ flexGrow: stats.totalGamesWon }} />}
+            {stats.totalGamesLost > 0 && <span className={styles.recordDraw} style={{ flexGrow: stats.totalGamesLost }} />}
+          </div>
+          <p className={styles.panelNote}>{gamesTotal > 0 ? `${gamesPct}% of games won` : 'No games yet'}</p>
+        </section>
+      </div>
+
+      <div className={styles.detailGrid}>
+        <section className={styles.panel}>
+          <h3 className={styles.panelTitle}>Partners</h3>
+          <ul className={styles.people}>
+            {partners.map(p => {
+              const wr = p.total > 0 ? Math.round((p.wins / p.total) * 100) : 0
+              return (
+                <li key={p.name}>
+                  <button className={styles.person} onClick={() => onOpen(p.name)}>
+                    <Avatar name={p.name} size={30} />
+                    <span className={styles.personName}>{p.name}</span>
+                    <span className={styles.personRecord}>{p.wins}–{p.losses}</span>
+                    <span className={styles.miniBar} aria-hidden="true"><span style={{ width: `${wr}%` }} /></span>
+                    <span className={styles.personPct}>{p.total > 0 ? `${wr}%` : '—'}</span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+
+        <section className={styles.panel}>
+          <h3 className={styles.panelTitle}>Head to head</h3>
+          {opponents.length === 0 ? (
+            <p className={styles.panelNote}>No decided matches yet.</p>
+          ) : (
+            <ul className={styles.people}>
+              {opponents.map(o => {
+                const wr = Math.round((o.wins / o.total) * 100)
+                return (
+                  <li key={o.name}>
+                    <button className={styles.person} onClick={() => onOpen(o.name)}>
+                      <Avatar name={o.name} size={30} />
+                      <span className={styles.personName}>{o.name}</span>
+                      <span className={styles.personRecord}>{o.wins}–{o.losses}</span>
+                      <span className={styles.miniBar} aria-hidden="true"><span style={{ width: `${wr}%` }} /></span>
+                      <span className={styles.personPct}>{wr}%</span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          <p className={styles.panelNote}>Record against each opponent, most-played first.</p>
+        </section>
+      </div>
+
+      {stats.bestWin && (
+        <section className={`${styles.panel} ${styles.bestWin}`}>
+          <h3 className={styles.panelTitle}>Biggest win</h3>
+          <p className={styles.bestWinScore}>{stats.bestWin.score}</p>
+          <p className={styles.bestWinOpp}>against {stats.bestWin.opponent.replace(' / ', ' & ')}</p>
+          <p className={styles.bestWinDate}>{fmtDate(stats.bestWin.date, true)}</p>
+        </section>
+      )}
+    </div>
   )
 }

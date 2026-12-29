@@ -14,14 +14,23 @@
 }
 
 .logo {
-  font-size: 1.05rem;
-  font-weight: 700;
-  color: var(--gold);
-  letter-spacing: 0.01em;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 500;
+  line-height: 1.1;
+  color: var(--text);
+  letter-spacing: -0.01em;
   flex-shrink: 0;
 }
 
+.logo em {
+  font-style: italic;
+  color: var(--gold2);
+}
+
 .logo span {
+  font-family: var(--font-text);
+  margin-top: 2px;
   color: var(--text3);
   font-size: 0.68rem;
   display: block;
@@ -117,8 +126,11 @@
   gap: 2px;
 }
 
-.dropdownItem {
-  display: block;
+.links .dropdownItem {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  text-transform: none;
   padding: 0.7rem 1rem;
   font-size: 0.85rem;
   font-weight: 400;
@@ -129,7 +141,12 @@
   letter-spacing: 0.02em;
 }
 
-.dropdownItem:hover {
+.itemIcon {
+  flex-shrink: 0;
+  opacity: 0.8;
+}
+
+.links .dropdownItem:hover {
   background: var(--bg3);
   color: var(--text);
 }

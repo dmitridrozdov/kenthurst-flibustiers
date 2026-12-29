@@ -11,10 +11,27 @@ const mainLinks = [
   { href: '/record', label: 'Record' },
 ]
 
+const ICONS: Record<string, React.ReactNode> = {
+  weather: (
+    <>
+      <circle cx="9" cy="9" r="3.2" />
+      <path d="M9 2.5v1.3M9 14.2v1.3M2.5 9h1.3M3.4 3.4l.9.9M13.7 4.3l.9-.9M3.4 14.6l.9-.9" />
+      <path d="M10.5 20.5h7a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6 1.3 2.9 2.9 0 0 0 2.2 5.7z" />
+    </>
+  ),
+  analytics: <path d="M4 20V11M10 20V5M16 20v-7M22 20H2" />,
+  trophy: (
+    <>
+      <path d="M7 4h10v5a5 5 0 0 1-10 0V4z" />
+      <path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 14v3M8 21h8M9 21l1-4h4l1 4" />
+    </>
+  ),
+}
+
 const moreLinks = [
-  { href: '/weather', label: '🌤 Weather' },
-  { href: '/analytics', label: '📊 Analytics' },
-  { href: '/open', label: '🏆 Kenthurst Open' },
+  { href: '/weather', label: 'Weather', icon: 'weather' },
+  { href: '/analytics', label: 'Analytics', icon: 'analytics' },
+  { href: '/open', label: 'Kenthurst Open', icon: 'trophy' },
 ]
 
 export default function Nav() {
@@ -34,10 +51,10 @@ export default function Nav() {
 
   return (
     <nav className={styles.nav}>
-      <div className={styles.logo}>
-        The Kenthurst Flibustiers
+      <Link href="/" className={styles.logo}>
+        The Kenthurst <em>Flibustiers</em>
         <span>Est. 2024 · Tennis Club</span>
-      </div>
+      </Link>
       <div className={styles.links}>
         {mainLinks.map((l) => (
           <Link
@@ -71,6 +88,9 @@ export default function Nav() {
                   className={`${styles.dropdownItem} ${pathname === l.href ? styles.dropdownActive : ''}`}
                   onClick={() => setOpen(false)}
                 >
+                  <svg className={styles.itemIcon} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    {ICONS[l.icon]}
+                  </svg>
                   {l.label}
                 </Link>
               ))}

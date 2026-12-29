@@ -3,8 +3,25 @@
 import { useQuery } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
 import Nav from '@/components/Nav'
-import ResultsList from '@/components/ResultsList'
+import Footer from '@/components/Footer'
+import CountUp from '@/components/CountUp'
+import ResultsList, { parseSets } from '@/components/ResultsList'
 import styles from './results.module.css'
+
+function Hero({ children }: { children?: React.ReactNode }) {
+  return (
+    <header className={styles.hero}>
+      <div className={styles.floodlight} aria-hidden="true" />
+      <div className={styles.heroInner}>
+        <p className={styles.eyebrow}>{new Date().getFullYear()} Season</p>
+        <h1 className={styles.title}>
+          Match <em>Results</em>
+        </h1>
+        {children}
+      </div>
+    </header>
+  )
+}
 
 export default function ResultsPage() {
   const matches = useQuery(api.matches.list)
@@ -13,7 +30,17 @@ export default function ResultsPage() {
     return (
       <>
         <Nav />
-        <div style={{ padding: '4rem', textAlign: 'center', color: 'var(--text2)' }}>Loading…</div>
+        <main aria-busy="true">
+          <Hero />
+          <div className={styles.section}>
+            <div className={`${styles.skel} ${styles.skelHeading}`} />
+            <div className={styles.grid}>
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className={`${styles.skel} ${styles.skelCard}`} />
+              ))}
+            </div>
+          </div>
+        </main>
       </>
     )
   }
@@ -23,21 +50,34 @@ export default function ResultsPage() {
   const latest = sorted.filter(m => m.date === latestDate)
   const previous = sorted.filter(m => m.date !== latestDate)
 
+  const matchDays = new Set(matches.map(m => m.date)).size
+  const setsPlayed = matches.reduce((n, m) => n + parseSets(m.score).length, 0)
+
   return (
     <>
       <Nav />
       <main>
+        <Hero>
+          <dl className={styles.stats}>
+            <div>
+              <dt>Matches</dt>
+              <dd><CountUp value={matches.length} /></dd>
+            </div>
+            <div>
+              <dt>Match days</dt>
+              <dd><CountUp value={matchDays} delay={100} /></dd>
+            </div>
+            <div>
+              <dt>Sets played</dt>
+              <dd><CountUp value={setsPlayed} delay={200} /></dd>
+            </div>
+          </dl>
+        </Hero>
         <div className={styles.section}>
-          <div className={styles.header}>
-            <h1 className={styles.title}>Match Results</h1>
-            <span className={styles.badge}>2026 Season</span>
-          </div>
           <ResultsList latest={latest} previous={previous} />
         </div>
       </main>
-      <footer className={styles.footer}>
-        © 2026 <em>The Kenthurst Flibustiers</em> · Kenthurst, NSW · Play hard, play fair
-      </footer>
+      <Footer />
     </>
   )
 }
