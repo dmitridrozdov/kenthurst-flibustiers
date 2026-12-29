@@ -166,6 +166,18 @@
   font-variant-numeric: tabular-nums lining-nums;
 }
 
+.eyebrowRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.eyebrowRow .eyebrow {
+  margin-bottom: 0;
+}
+
 /* ── CHAMPION CARD ────────────────────────────────────────── */
 .champion {
   position: relative;
@@ -280,6 +292,22 @@
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   color: var(--medal);
+}
+
+.championLink {
+  margin-top: 1.25rem;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--gold2);
+  cursor: pointer;
+}
+
+.championLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 /* ── SECTION ──────────────────────────────────────────────── */
@@ -498,6 +526,79 @@
   font-size: var(--fs-sm);
   color: var(--text3);
   font-variant-numeric: tabular-nums;
+}
+
+/* ── FRESH SEASON ─────────────────────────────────────────── */
+.fresh {
+  padding: clamp(2rem, 5vw, 3rem) 1.5rem;
+  text-align: center;
+  background: var(--bg2);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge);
+  border: 1px dashed rgba(232, 204, 110, 0.4);
+  border-radius: var(--radius);
+  animation: rowIn 0.6s var(--ease-out) both;
+}
+
+.freshTitle {
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 4.5vw, 2.4rem);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.freshTitle em {
+  font-style: italic;
+  color: var(--gold2);
+}
+
+.freshText {
+  max-width: 30rem;
+  margin: 0.75rem auto 0;
+  font-size: var(--fs-base);
+  line-height: 1.6;
+  color: var(--text2);
+}
+
+.freshActions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.freshPrimary,
+.freshGhost {
+  display: inline-flex;
+  align-items: center;
+  min-height: 46px;
+  padding: 0 1.4rem;
+  border-radius: 999px;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+}
+
+.freshPrimary {
+  background: linear-gradient(180deg, var(--gold2), var(--gold));
+  color: #1a1405;
+  box-shadow: 0 10px 30px -12px rgba(232, 204, 110, 0.6);
+}
+
+.freshGhost {
+  border: 1px solid var(--border2);
+  background: transparent;
+  color: var(--text);
+  transition: border-color 0.2s, color 0.2s;
+}
+
+.freshGhost:hover {
+  border-color: var(--gold2);
+  color: var(--gold2);
 }
 
 /* ── PODIUM (top 3) ───────────────────────────────────────── */

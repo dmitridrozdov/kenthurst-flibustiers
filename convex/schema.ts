@@ -14,5 +14,9 @@ export default defineSchema({
     partner2: v.string(),
     score: v.string(),
     surface: v.union(v.literal("Hard"), v.literal("Grass"), v.literal("Clay")),
-  }).index("by_date", ["date"]),
+    // e.g. "2026"; set by the server from CURRENT_SEASON in seasons.ts
+    season: v.string(),
+  })
+    .index("by_date", ["date"])
+    .index("by_season", ["season"]),
 })

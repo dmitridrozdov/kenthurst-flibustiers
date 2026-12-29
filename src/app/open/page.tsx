@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useQuery } from 'convex/react'
 import { api } from '../../../convex/_generated/api'
 import { calculateRatings } from '@/lib/ratings'
+import { Match } from '@/lib/types'
 import { initials, avatarColor } from '@/lib/avatar'
 import Nav from '@/components/Nav'
 import Footer from '@/components/Footer'
@@ -30,11 +31,24 @@ function TrophyIcon() {
   )
 }
 
+function rankedFrom(players: string[], matches: Match[]) {
+  const all = calculateRatings(players, matches)
+  const maxGames = Math.max(...all.map(r => r.gamesPlayed), 0)
+  const threshold = maxGames * 0.2
+  return all.filter(r => r.gamesPlayed > 0 && r.gamesPlayed >= threshold).slice(0, SEED_COUNT)
+}
+
 function Seeds() {
   const players = useQuery(api.players.list)
-  const matches = useQuery(api.matches.list)
+  const seasonInfo = useQuery(api.seasons.list)
+  const current = seasonInfo?.current
+  const previous = seasonInfo?.seasons[1]
+  const matches = useQuery(api.matches.listBySeason, current ? { season: current } : 'skip')
+  // early in a season nobody is ranked yet, so fall back to last season's final ladder
+  const needLast = matches !== undefined && players !== undefined && !!previous && rankedFrom(players, matches).length === 0
+  const lastMatches = useQuery(api.matches.listBySeason, needLast && previous ? { season: previous } : 'skip')
 
-  if (players === undefined || matches === undefined) {
+  if (players === undefined || matches === undefined || (needLast && lastMatches === undefined)) {
     return (
       <ol className={styles.seeds}>
         {Array.from({ length: SEED_COUNT }).map((_, i) => <li key={i} className={`${styles.skel} ${styles.skelSeed}`} />)}
@@ -42,16 +56,20 @@ function Seeds() {
     )
   }
 
-  const all = calculateRatings(players, matches)
-  const maxGames = Math.max(...all.map(r => r.gamesPlayed), 0)
-  const threshold = maxGames * 0.2
-  const ranked = all.filter(r => r.gamesPlayed > 0 && r.gamesPlayed >= threshold).slice(0, SEED_COUNT)
+  const usingLast = needLast && !!lastMatches && lastMatches.length > 0
+  const ranked = usingLast ? rankedFrom(players, lastMatches) : rankedFrom(players, matches)
 
   if (ranked.length === 0) {
     return <p className={styles.note}>Seeds appear once matches are recorded.</p>
   }
 
   return (
+    <>
+    {usingLast && (
+      <p className={styles.note}>
+        Based on the {previous} final ladder until {current} matches are played.
+      </p>
+    )}
     <ol className={styles.seeds}>
       {ranked.map((r, i) => {
         const av = avatarColor(r.name)
@@ -69,6 +87,7 @@ function Seeds() {
         )
       })}
     </ol>
+    </>
   )
 }
 

@@ -35,7 +35,7 @@ function scoreProblem(score: string): string | null {
   return null
 }
 
-function Hero() {
+function Hero({ season }: { season?: string }) {
   return (
     <header className={styles.hero}>
       <div className={styles.floodlight} aria-hidden="true" />
@@ -44,7 +44,10 @@ function Hero() {
         <h1 className={styles.title}>
           Record a <em>Match</em>
         </h1>
-        <p className={styles.heroSub}>Pick both pairs, type the score, and the ladder updates instantly.</p>
+        <p className={styles.heroSub}>
+          Pick both pairs, type the score, and the ladder updates instantly.
+          {season && <> Matches are saved to the <strong className={styles.seasonTag}>{season} season</strong>.</>}
+        </p>
       </div>
     </header>
   )
@@ -52,7 +55,9 @@ function Hero() {
 
 export default function RecordPage() {
   const playersRaw = useQuery(api.players.list)
-  const matches = useQuery(api.matches.list)
+  const seasonInfo = useQuery(api.seasons.list)
+  const season = seasonInfo?.current
+  const matches = useQuery(api.matches.listBySeason, season ? { season } : 'skip')
   const addMatch = useMutation(api.matches.add)
   const addPlayer = useMutation(api.players.add)
 
@@ -129,7 +134,7 @@ export default function RecordPage() {
       <>
         <Nav />
         <main aria-busy="true">
-          <Hero />
+          <Hero season={season} />
           <div className={styles.section}>
             <div className={styles.layout}>
               <div className={`${styles.skel} ${styles.skelForm}`} />
@@ -172,7 +177,7 @@ export default function RecordPage() {
     <>
       <Nav />
       <main>
-        <Hero />
+        <Hero season={season} />
         <div className={styles.section}>
           <div className={styles.layout}>
             {/* MATCH FORM */}

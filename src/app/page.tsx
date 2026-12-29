@@ -8,6 +8,9 @@ import Nav from '@/components/Nav'
 import CountUp from '@/components/CountUp'
 import Footer from '@/components/Footer'
 import { initials, avatarColor } from '@/lib/avatar'
+import { useSeason } from '@/lib/season'
+import SeasonPicker from '@/components/SeasonPicker'
+import Link from 'next/link'
 import styles from './page.module.css'
 
 const MAX_RATING = 16.5
@@ -232,9 +235,13 @@ function LoadingState() {
 // ── PAGE ──────────────────────────────────────────────────────
 export default function HomePage() {
   const players = useQuery(api.players.list)
-  const matches = useQuery(api.matches.list)
+  const { season, current, seasons, previous, isCurrent, setSeason } = useSeason()
+  const matches = useQuery(api.matches.listBySeason, season ? { season } : 'skip')
+  // when a new season has no matches yet, show last season's champion instead
+  const showLastChampion = isCurrent && !!previous && matches !== undefined && matches.length === 0
+  const lastMatches = useQuery(api.matches.listBySeason, showLastChampion && previous ? { season: previous } : 'skip')
 
-  if (players === undefined || matches === undefined) return <LoadingState />
+  if (players === undefined || matches === undefined || !season) return <LoadingState />
 
   const allRatings = calculateRatings(players, matches)
   const maxGames = Math.max(...allRatings.map(r => r.gamesPlayed), 0)
@@ -254,6 +261,15 @@ export default function HomePage() {
   }).length
 
   const [leader, second, third] = ratings
+  const matchDays = new Set(matches.map(m => m.date)).size
+
+  const lastChampion = showLastChampion && lastMatches && lastMatches.length > 0
+    ? (() => {
+        const last = calculateRatings(players, lastMatches)
+        const most = Math.max(...last.map(r => r.gamesPlayed), 0)
+        return last.find(r => r.gamesPlayed > 0 && r.gamesPlayed >= most * 0.2)
+      })()
+    : undefined
 
   return (
     <>
@@ -265,7 +281,10 @@ export default function HomePage() {
           <Court />
           <div className={styles.heroInner}>
             <div className={styles.heroCopy}>
-              <p className={styles.eyebrow}>Kenthurst · New South Wales</p>
+              <div className={styles.eyebrowRow}>
+                <p className={styles.eyebrow}>{season} season · Kenthurst, NSW</p>
+                <SeasonPicker seasons={seasons} season={season} current={current} onChange={setSeason} />
+              </div>
               <h1 className={styles.heroTitle}>
                 The <em>Flibustiers</em>
               </h1>
@@ -282,18 +301,25 @@ export default function HomePage() {
                   <dt>Matches</dt>
                   <dd><CountUp value={matches.length} delay={100} /></dd>
                 </div>
-                <div>
-                  <dt>Last 30 days</dt>
-                  <dd><CountUp value={thisMonth} delay={200} /></dd>
-                </div>
+                {isCurrent ? (
+                  <div>
+                    <dt>Last 30 days</dt>
+                    <dd><CountUp value={thisMonth} delay={200} /></dd>
+                  </div>
+                ) : (
+                  <div>
+                    <dt>Match days</dt>
+                    <dd><CountUp value={matchDays} delay={200} /></dd>
+                  </div>
+                )}
               </dl>
             </div>
 
             {leader && (
-              <aside className={styles.champion} aria-label="Current number one">
+              <aside className={styles.champion} aria-label={isCurrent ? 'Current number one' : `${season} champion`}>
                 <p className={styles.championLabel}>
                   <span className={styles.championMedal} aria-hidden="true">1</span>
-                  Current No. 1
+                  {isCurrent ? 'Current No. 1' : `${season} champion`}
                 </p>
                 <p className={styles.championName}>{leader.name}</p>
                 <p className={styles.championRating}>
@@ -301,9 +327,11 @@ export default function HomePage() {
                 </p>
                 <p className={styles.championMeta}>
                   {leader.gamesPlayed} games
-                  <span className={leader.ratingChange >= 0 ? styles.pos : styles.neg}>
-                    {signed(leader.ratingChange)} latest match day
-                  </span>
+                  {isCurrent && (
+                    <span className={leader.ratingChange >= 0 ? styles.pos : styles.neg}>
+                      {signed(leader.ratingChange)} latest match day
+                    </span>
+                  )}
                 </p>
                 {(second || third) && (
                   <ol className={styles.chasers} start={2}>
@@ -318,24 +346,64 @@ export default function HomePage() {
                 )}
               </aside>
             )}
+
+            {!leader && lastChampion && previous && (
+              <aside className={styles.champion} aria-label={`${previous} champion`}>
+                <p className={styles.championLabel}>
+                  <span className={styles.championMedal} aria-hidden="true">1</span>
+                  {previous} champion
+                </p>
+                <p className={styles.championName}>{lastChampion.name}</p>
+                <p className={styles.championRating}>{lastChampion.rating.toFixed(2)}</p>
+                <p className={styles.championMeta}>Final rating · {lastChampion.gamesPlayed} games</p>
+                <button className={styles.championLink} onClick={() => setSeason(previous)}>
+                  See the {previous} final ladder →
+                </button>
+              </aside>
+            )}
           </div>
         </header>
 
         {/* LADDER */}
         <section className={styles.section} aria-labelledby="ladder-title">
           <div className={styles.sectionHeader}>
-            <h2 id="ladder-title" className={styles.sectionTitle}>Doubles Ladder</h2>
-            <span className={styles.sectionBadge}>UTR-style · Activity bonus</span>
+            <h2 id="ladder-title" className={styles.sectionTitle}>
+              {isCurrent ? 'Doubles Ladder' : `${season} final ladder`}
+            </h2>
+            <span className={styles.sectionBadge}>
+              {isCurrent ? 'UTR-style · Activity bonus' : 'Season complete'}
+            </span>
           </div>
 
-          <div className={styles.ladder}>
-            <LadderHead left="Player · Form" right="Games" />
-            <ol className={styles.rows}>
-              {ratings.map((r, i) => (
-                <PlayerRow key={r.name} r={r} index={i} rank={i + 1} form={history[r.name]} variant="ranked" />
-              ))}
-            </ol>
-          </div>
+          {ratings.length > 0 ? (
+            <div className={styles.ladder}>
+              <LadderHead left="Player · Form" right="Games" />
+              <ol className={styles.rows}>
+                {ratings.map((r, i) => (
+                  <PlayerRow key={r.name} r={r} index={i} rank={i + 1} form={history[r.name]} variant="ranked" />
+                ))}
+              </ol>
+            </div>
+          ) : (
+            <div className={styles.fresh}>
+              <p className={styles.freshTitle}>
+                {isCurrent ? <>The {season} season <em>starts now</em></> : <>No matches in {season}</>}
+              </p>
+              <p className={styles.freshText}>
+                {isCurrent
+                  ? 'The ladder is fresh: everyone starts at 4.00. Record the first match to get it moving.'
+                  : 'Nothing was recorded this season.'}
+              </p>
+              <div className={styles.freshActions}>
+                {isCurrent && <Link href="/record" className={styles.freshPrimary}>Record a match</Link>}
+                {previous && (
+                  <button className={styles.freshGhost} onClick={() => setSeason(previous)}>
+                    See the {previous} final ladder
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           {provisional.length > 0 && (
             <>
