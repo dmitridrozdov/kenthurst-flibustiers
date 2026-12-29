@@ -1,28 +1,59 @@
 .row {
-  display: flex;
-  justify-content: center;
-  gap: 2.5rem;
-  margin: 2rem 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  max-width: 620px;
+  margin: 0 auto;
 }
 
 .unit {
-  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 1.1rem 0.5rem 0.9rem;
+  background: var(--bg2);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge);
+  border: 1px solid var(--border2);
+  border-radius: var(--radius);
 }
 
 .num {
-  display: block;
-  font-size: 2.5rem;
-  font-weight: 700;
-  color: var(--gold);
+  font-family: var(--font-display);
+  font-size: clamp(2.25rem, 7vw, 3.5rem);
+  font-weight: 300;
   line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--gold2);
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .label {
-  display: block;
-  font-size: 0.6rem;
+  margin-top: 0.45rem;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  letter-spacing: 0.2em;
   color: var(--text3);
-  margin-top: 4px;
-  font-weight: 400;
+}
+
+.passed {
+  max-width: 620px;
+  margin: 0 auto;
+}
+
+@media (max-width: 480px) {
+  .row {
+    gap: 0.5rem;
+  }
+
+  .unit {
+    padding: 0.9rem 0.25rem 0.75rem;
+  }
+
+  .label {
+    font-size: 0.62rem;
+    letter-spacing: 0.1em;
+  }
 }
