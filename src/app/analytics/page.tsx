@@ -1,23 +1,15 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useQuery } from 'convex/react'
-import { api } from '../../../convex/_generated/api'
-import { calculateRatings } from '@/lib/ratings'
 import { Match, PlayerRating } from '@/lib/types'
+import { RatingPoint, splitLadder } from '@/lib/ladder'
+import { useLadders } from '@/lib/useLadders'
 import { initials, avatarColor } from '@/lib/avatar'
 import Nav from '@/components/Nav'
 import Footer from '@/components/Footer'
 import CountUp from '@/components/CountUp'
-import { useSeason } from '@/lib/season'
 import SeasonPicker from '@/components/SeasonPicker'
 import styles from './analytics.module.css'
-
-const MAX_RATING = 16.5
-const BASE_K = 0.15
-const VETERAN_K = 0.10
-const VETERAN_THRESHOLD = 20
-const STARTING_RATING = 4.0
 
 function parseGames(score: string) {
   let wg = 0, lg = 0
@@ -26,12 +18,6 @@ function parseGames(score: string) {
     if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) { wg += parts[0]; lg += parts[1] }
   }
   return { wg, lg }
-}
-
-function perf(won: number, lost: number) {
-  const total = won + lost
-  if (total === 0) return STARTING_RATING
-  return MAX_RATING * Math.pow(won / total, 1.2)
 }
 
 interface PlayerStats {
@@ -43,26 +29,22 @@ interface PlayerStats {
   gamesPlayed: number
   totalGamesWon: number
   totalGamesLost: number
-  ratingHistory: { date: string; rating: number }[]
+  ratingHistory: RatingPoint[]
   partners: Record<string, { wins: number; losses: number }>
   opponents: Record<string, { wins: number; losses: number }>
   bestWin: { opponent: string; score: string; date: string } | null
   streak: { type: 'W' | 'L' | 'D'; count: number }
 }
 
-function buildPlayerStats(player: string, matches: Match[]): PlayerStats {
-  const sorted = [...matches].sort((a, b) => a.date.localeCompare(b.date))
-
-  const ratings: Record<string, number> = {}
-  const gamesPlayed: Record<string, number> = {}
-  const recentGames: Record<string, number> = {}
+function buildPlayerStats(player: string, matches: Match[], ratingHistory: RatingPoint[]): PlayerStats {
+  const sorted = [...matches].sort((a, b) => a.date.localeCompare(b.date) || (a._creationTime ?? 0) - (b._creationTime ?? 0))
 
   const stats: PlayerStats = {
     name: player,
     wins: 0, losses: 0, draws: 0,
     winRate: 0, gamesPlayed: 0,
     totalGamesWon: 0, totalGamesLost: 0,
-    ratingHistory: [],
+    ratingHistory,
     partners: {}, opponents: {},
     bestWin: null,
     streak: { type: 'W', count: 0 },
@@ -74,9 +56,6 @@ function buildPlayerStats(player: string, matches: Match[]): PlayerStats {
 
   for (const m of sorted) {
     const all = [m.winner, m.partner1, m.loser, m.partner2]
-    all.forEach(p => {
-      if (!(p in ratings)) { ratings[p] = STARTING_RATING; gamesPlayed[p] = 0; recentGames[p] = 0 }
-    })
 
     const { wg, lg } = parseGames(m.score)
     const draw = m.score.toLowerCase().includes('draw') || wg === lg
@@ -126,38 +105,6 @@ function buildPlayerStats(player: string, matches: Match[]): PlayerStats {
       stats.gamesPlayed++
     }
 
-    // update ratings state — must mirror ratings.ts exactly
-    const mult = (p: string) => 1 + Math.min(0.30, recentGames[p] * 0.03)
-    const k = (p: string) => gamesPlayed[p] >= VETERAN_THRESHOLD ? VETERAN_K : BASE_K
-    const days = Math.floor((Date.now() - new Date(m.date).getTime()) / 86400000)
-    const isRecent = days <= 60
-
-    if (draw) {
-      const tA = (ratings[m.winner] + ratings[m.partner1]) / 2
-      const tB = (ratings[m.loser] + ratings[m.partner2]) / 2
-      const mid = (tA + tB) / 2
-      all.forEach(p => {
-        ratings[p] = parseFloat((ratings[p] + k(p) * (mid - ratings[p])).toFixed(2))
-        gamesPlayed[p]++
-        if (isRecent) recentGames[p]++
-      })
-    } else {
-      const wp = perf(wg, lg), lp = perf(lg, wg)
-      ;[m.winner, m.partner1].forEach(p => {
-        ratings[p] = parseFloat(Math.min(MAX_RATING, ratings[p] + k(p) * mult(p) * (wp - ratings[p])).toFixed(2))
-        gamesPlayed[p]++
-        if (isRecent) recentGames[p]++
-      })
-      ;[m.loser, m.partner2].forEach(p => {
-        ratings[p] = parseFloat(Math.max(1.0, ratings[p] + k(p) * (1 / mult(p)) * (lp - ratings[p])).toFixed(2))
-        gamesPlayed[p]++
-        if (isRecent) recentGames[p]++
-      })
-    }
-
-    if (involves) {
-      stats.ratingHistory.push({ date: m.date, rating: ratings[player] })
-    }
   }
 
   stats.winRate = stats.gamesPlayed > 0 ? Math.round((stats.wins / stats.gamesPlayed) * 100) : 0
@@ -198,27 +145,15 @@ function buildPairStats(matches: Match[]) {
     .sort((a, b) => b.total - a.total)
 }
 
-// per-match deltas on the player's own latest match day
-function getDayBoxes(ratingHistory: { date: string; rating: number }[]): { delta: number }[] {
+// per-match rating changes on the player's own latest match day, most recent first
+function getDayBoxes(ratingHistory: RatingPoint[]): { delta: number }[] {
   if (ratingHistory.length === 0) return []
-
   const latestDate = ratingHistory[ratingHistory.length - 1].date
-  const todayEntries = ratingHistory.filter(h => h.date === latestDate)
-  const prevEntry = [...ratingHistory].reverse().find(h => h.date !== latestDate)
-  const prevRating = prevEntry?.rating ?? STARTING_RATING
-
-  const boxes: { delta: number }[] = []
-  let prev = prevRating
-  for (const h of todayEntries) {
-    boxes.push({ delta: parseFloat((h.rating - prev).toFixed(2)) })
-    prev = h.rating
-  }
-
-  return boxes.reverse()
+  return ratingHistory.filter(h => h.date === latestDate).map(h => ({ delta: h.delta })).reverse()
 }
 
 // ── HELPERS ───────────────────────────────────────────────────
-type Point = { date: string; rating: number }
+type Point = RatingPoint
 
 function fmtDate(d: string, long = false) {
   return new Date(d).toLocaleDateString('en-AU', long
@@ -350,7 +285,6 @@ function RatingChart({ history }: { history: Point[] }) {
   }
 
   const h = hover !== null ? history[hover] : null
-  const prev = hover !== null && hover > 0 ? history[hover - 1].rating : STARTING_RATING
   const tipLeft = hover !== null ? Math.min(Math.max(pts[hover].x, 70), W - 70) : 0
 
   return (
@@ -409,7 +343,7 @@ function RatingChart({ history }: { history: Point[] }) {
         <div className={styles.tooltip} style={{ left: tipLeft }}>
           <span className={styles.tooltipDate}>{fmtDate(h.date, true)}</span>
           <span className={styles.tooltipValue}>{h.rating.toFixed(2)}</span>
-          <span className={h.rating - prev >= 0 ? styles.pos : styles.neg}>{signed(h.rating - prev)}</span>
+          <span className={h.delta >= 0 ? styles.pos : styles.neg}>{signed(h.delta)}</span>
         </div>
       )}
     </div>
@@ -468,9 +402,7 @@ function readUrl(): { tab: Tab; player: string | null } {
 }
 
 export default function AnalyticsPage() {
-  const players = useQuery(api.players.list)
-  const { season, current, seasons, isCurrent, setSeason } = useSeason()
-  const matches = useQuery(api.matches.listBySeason, season ? { season } : 'skip')
+  const { players, matches: allMatches, ladderFor, season, current, seasons, isCurrent, setSeason } = useLadders()
   const [tab, setTab] = useState<Tab>('players')
   const [selected, setSelected] = useState<string | null>(null)
   const [pairSort, setPairSort] = useState<'played' | 'winrate'>('played')
@@ -505,7 +437,7 @@ export default function AnalyticsPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  if (!players || !matches || !season) return (
+  if (!players || !allMatches || !ladderFor || !season) return (
     <>
       <Nav />
       <main aria-busy="true">
@@ -519,19 +451,16 @@ export default function AnalyticsPage() {
     </>
   )
 
-  const allRatings = calculateRatings(players, matches)
-  const active = allRatings.filter(r => r.gamesPlayed > 0)
+  const matches = allMatches.filter(m => m.season === season)
+  const ladder = ladderFor(season)
+  const active = ladder.ratings.filter(r => r.gamesPlayed > 0)
 
   // same ranking rule as the home page ladder
-  const maxGames = Math.max(...allRatings.map(r => r.gamesPlayed), 0)
-  const threshold = maxGames * 0.2
   const rankOf: Record<string, number> = {}
-  allRatings
-    .filter(r => r.gamesPlayed > 0 && r.gamesPlayed >= threshold)
-    .forEach((r, i) => { rankOf[r.name] = i + 1 })
+  splitLadder(ladder.ratings).ranked.forEach((r, i) => { rankOf[r.name] = i + 1 })
 
   const statsOf: Record<string, PlayerStats> = {}
-  active.forEach(r => { statsOf[r.name] = buildPlayerStats(r.name, matches) })
+  active.forEach(r => { statsOf[r.name] = buildPlayerStats(r.name, matches, ladder.history[r.name] ?? []) })
 
   const pairStats = buildPairStats(matches)
   const sortedPairs = pairSort === 'played'
@@ -763,16 +692,13 @@ function PlayerDetail({
               <table className={styles.table}>
                 <thead><tr><th>Date</th><th>Rating</th><th>Change</th></tr></thead>
                 <tbody>
-                  {[...stats.ratingHistory].reverse().map((h, i, arr) => {
-                    const prev = arr[i + 1]?.rating ?? STARTING_RATING
-                    return (
-                      <tr key={i}>
-                        <td>{fmtDate(h.date, true)}</td>
-                        <td>{h.rating.toFixed(2)}</td>
-                        <td className={h.rating - prev >= 0 ? styles.pos : styles.neg}>{signed(h.rating - prev)}</td>
-                      </tr>
-                    )
-                  })}
+                  {[...stats.ratingHistory].reverse().map((h, i) => (
+                    <tr key={i}>
+                      <td>{fmtDate(h.date, true)}</td>
+                      <td>{h.rating.toFixed(2)}</td>
+                      <td className={h.delta >= 0 ? styles.pos : styles.neg}>{signed(h.delta)}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
