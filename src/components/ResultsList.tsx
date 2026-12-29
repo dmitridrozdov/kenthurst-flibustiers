@@ -33,7 +33,7 @@ function matchKey(m: Match, i: number) {
 }
 
 // ── SCOREBOARD CARD ───────────────────────────────────────────
-function MatchCard({ m, index }: { m: Match; index: number }) {
+export function MatchCard({ m, index }: { m: Match; index: number }) {
   const sets = parseSets(m.score)
   const draw = isDrawn(m, sets)
 

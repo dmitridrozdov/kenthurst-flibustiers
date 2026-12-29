@@ -7,6 +7,7 @@ import { Match, PlayerRating } from '@/lib/types'
 import Nav from '@/components/Nav'
 import CountUp from '@/components/CountUp'
 import Footer from '@/components/Footer'
+import { initials, avatarColor } from '@/lib/avatar'
 import styles from './page.module.css'
 
 const MAX_RATING = 16.5
@@ -14,25 +15,6 @@ const BASE_K = 0.15
 const VETERAN_K = 0.10
 const VETERAN_THRESHOLD = 20
 const STARTING_RATING = 4.0
-
-function initials(name: string) {
-  return name.split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2)
-}
-
-const AVATAR_COLORS = [
-  { bg: 'rgba(201,168,76,0.18)', color: '#c9a84c' },
-  { bg: 'rgba(74,130,184,0.18)', color: '#4a82b8' },
-  { bg: 'rgba(107,189,94,0.18)', color: '#6bbd5e' },
-  { bg: 'rgba(200,90,58,0.18)', color: '#c85a3a' },
-  { bg: 'rgba(160,110,210,0.18)', color: '#a87ad8' },
-  { bg: 'rgba(80,185,165,0.18)', color: '#4db8a8' },
-]
-
-function avatarColor(name: string) {
-  let h = 0
-  for (const c of name) h = (h * 31 + c.charCodeAt(0)) % AVATAR_COLORS.length
-  return AVATAR_COLORS[h]
-}
 
 function buildHistory(player: string, matches: Match[]) {
   const sorted = [...matches].sort((a, b) => a.date.localeCompare(b.date))
