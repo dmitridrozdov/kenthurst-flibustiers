@@ -6,6 +6,7 @@ import { calculateRatings } from '@/lib/ratings'
 import { Match, PlayerRating } from '@/lib/types'
 import Nav from '@/components/Nav'
 import CountUp from '@/components/CountUp'
+import Footer from '@/components/Footer'
 import styles from './page.module.css'
 
 const MAX_RATING = 16.5
@@ -430,9 +431,7 @@ Draw         = both pairs move toward midpoint of team averages`}</pre>
           </details>
         </section>
       </main>
-      <footer className={styles.footer}>
-        © 2026 <em>The Kenthurst Flibustiers</em> · Kenthurst, NSW · Play hard, play fair
-      </footer>
+      <Footer />
     </>
   )
 }
