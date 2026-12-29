@@ -13,10 +13,28 @@
   --green-light: #7dd16e;
   --text: #e8eef8;
   --text2: #8aa0be;
-  --text3: #506880;
+  --text3: #7088a6; /* raised from #506880 for readable contrast on navy */
   --border: rgba(140, 170, 230, 0.14);
   --border2: rgba(160, 190, 240, 0.22);
   --red: #ff6b4a;
+  --silver: #c9d3e0;
+  --bronze: #d49a6a;
+
+  /* type */
+  --font-display: var(--font-fraunces), Georgia, 'Times New Roman', serif;
+  --font-text: var(--font-inter), system-ui, -apple-system, sans-serif;
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.875rem;
+  --fs-base: 1rem;
+  --fs-lg: 1.25rem;
+  --fs-xl: 1.75rem;
+  --fs-2xl: 2.5rem;
+  --fs-display: clamp(3rem, 9vw, 6.5rem);
+
+  /* shape & motion */
+  --radius: 14px;
+  --radius-sm: 8px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 * {
@@ -32,6 +50,7 @@ html {
 body {
   background: #03060f;
   color: var(--text);
+  font-family: var(--font-text);
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
 }
@@ -53,4 +72,26 @@ select {
 option {
   background: #0f1a2e;
   color: var(--text);
+}
+
+::selection {
+  background: rgba(212, 180, 74, 0.35);
+  color: var(--text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--gold2);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

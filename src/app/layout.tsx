@@ -1,13 +1,20 @@
 import type { Metadata } from 'next'
-import { Ubuntu } from 'next/font/google'
+import { Fraunces, Inter } from 'next/font/google'
 import './globals.css'
 import ConvexClientProvider from './ConvexClientProvider'
 import StarSky from '@/components/StarSky'
 
-const ubuntu = Ubuntu({
+const fraunces = Fraunces({
   subsets: ['latin'],
-  weight: ['300', '400', '500', '700'],
   style: ['normal', 'italic'],
+  axes: ['opsz', 'SOFT'],
+  variable: '--font-fraunces',
+  display: 'swap',
+})
+
+const inter = Inter({
+  subsets: ['latin'],
+  variable: '--font-inter',
   display: 'swap',
 })
 
@@ -22,8 +29,8 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body className={ubuntu.className}>
+    <html lang="en" className={`${fraunces.variable} ${inter.variable}`}>
+      <body>
         <StarSky />
         <ConvexClientProvider>{children}</ConvexClientProvider>
       </body>

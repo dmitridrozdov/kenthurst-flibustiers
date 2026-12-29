@@ -3,8 +3,9 @@
 import { useQuery } from 'convex/react'
 import { api } from '../../convex/_generated/api'
 import { calculateRatings } from '@/lib/ratings'
-import { Match } from '@/lib/types'
+import { Match, PlayerRating } from '@/lib/types'
 import Nav from '@/components/Nav'
+import CountUp from '@/components/CountUp'
 import styles from './page.module.css'
 
 const MAX_RATING = 16.5
@@ -111,18 +112,146 @@ function buildHistory(player: string, matches: Match[]) {
   return history.slice(-10)
 }
 
+type Form = { win: boolean; pts: number }[]
+
+const PLACE_CLASS = [styles.place1, styles.place2, styles.place3]
+
+function signed(n: number) {
+  return `${n >= 0 ? '+' : '−'}${Math.abs(n).toFixed(2)}`
+}
+
+// ── COURT ─────────────────────────────────────────────────────
+// A doubles court to scale (1 unit = 2cm), drawn in line by line on load.
+function Court() {
+  const lines = [
+    'M0 0 H1188 V549 H0 Z', // doubles boundary
+    'M0 68.5 H1188', // singles sideline
+    'M0 480.5 H1188', // singles sideline
+    'M274 68.5 V480.5', // service line
+    'M914 68.5 V480.5', // service line
+    'M274 274.5 H914', // centre service line
+    'M0 274.5 H16', // centre mark
+    'M1172 274.5 H1188', // centre mark
+  ]
+  return (
+    <svg className={styles.court} viewBox="-60 -60 1308 669" aria-hidden="true">
+      {lines.map((d, i) => (
+        <path
+          key={i}
+          d={d}
+          pathLength={1}
+          className={styles.courtLine}
+          style={{ animationDelay: `${0.15 + i * 0.12}s` }}
+        />
+      ))}
+      <path d="M594 -30 V579" pathLength={1} className={styles.courtNet} />
+    </svg>
+  )
+}
+
+// ── LADDER ROW ────────────────────────────────────────────────
+function PlayerRow({
+  r,
+  index,
+  rank,
+  form,
+  variant,
+}: {
+  r: PlayerRating
+  index: number
+  rank?: number
+  form?: Form
+  variant: 'ranked' | 'provisional' | 'unstarted'
+}) {
+  const av = avatarColor(r.name)
+  const podium = rank !== undefined && rank <= 3 ? PLACE_CLASS[rank - 1] : ''
+  return (
+    <li
+      className={`${styles.row} ${podium ? `${styles.podium} ${podium}` : ''} ${variant !== 'ranked' ? styles.rowMuted : ''}`}
+      style={{ animationDelay: `${Math.min(index, 14) * 45}ms` }}
+    >
+      <div className={styles.rank}>{rank ?? '—'}</div>
+      <div className={styles.avatar} style={{ background: av.bg, color: av.color }}>
+        {initials(r.name)}
+      </div>
+      <div className={styles.playerInfo}>
+        <div className={styles.playerName}>{r.name}</div>
+        {form && form.length > 0 && (
+          <div className={styles.form} aria-label="Last 10 rating changes, most recent first">
+            {[...form].reverse().map((h, i) => (
+              <span
+                key={i}
+                className={`${styles.formChip} ${h.win ? styles.formUp : styles.formDown}`}
+                title={`${h.win ? '+' : '−'}${h.pts.toFixed(2)}`}
+              >
+                {h.win ? '+' : '−'}{h.pts.toFixed(2)}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className={styles.ratingCol}>
+        <div className={styles.rating}>{variant === 'unstarted' ? '4.00' : r.rating.toFixed(2)}</div>
+        {variant !== 'unstarted' && (
+          <div className={`${styles.delta} ${r.ratingChange >= 0 ? styles.pos : styles.neg}`}>
+            {signed(r.ratingChange)}
+          </div>
+        )}
+      </div>
+      <div className={styles.games}>{variant === 'unstarted' ? '' : r.gamesPlayed}</div>
+    </li>
+  )
+}
+
+function LadderHead({ left, right }: { left: string; right: string }) {
+  return (
+    <div className={styles.ladderHead}>
+      <span>{left}</span>
+      <span className={styles.ladderHeadRight}>
+        <span>Rating</span>
+        <span className={styles.games}>{right}</span>
+      </span>
+    </div>
+  )
+}
+
+// ── LOADING ───────────────────────────────────────────────────
+function LoadingState() {
+  return (
+    <>
+      <Nav />
+      <main aria-busy="true">
+        <div className={styles.hero}>
+          <div className={styles.heroInner}>
+            <div className={styles.heroCopy}>
+              <div className={`${styles.skel} ${styles.skelEyebrow}`} />
+              <div className={`${styles.skel} ${styles.skelTitle}`} />
+              <div className={`${styles.skel} ${styles.skelLine}`} />
+            </div>
+            <div className={`${styles.skel} ${styles.skelCard}`} />
+          </div>
+        </div>
+        <div className={styles.section}>
+          <div className={styles.ladder}>
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className={styles.skelRow}>
+                <div className={`${styles.skel} ${styles.skelAvatar}`} />
+                <div className={`${styles.skel} ${styles.skelName}`} />
+              </div>
+            ))}
+          </div>
+        </div>
+      </main>
+    </>
+  )
+}
+
+// ── PAGE ──────────────────────────────────────────────────────
 export default function HomePage() {
   const players = useQuery(api.players.list)
   const matches = useQuery(api.matches.list)
 
-  if (players === undefined || matches === undefined) {
-    return (
-      <>
-        <Nav />
-        <div style={{ padding: '4rem', textAlign: 'center', color: 'var(--text2)' }}>Loading…</div>
-      </>
-    )
-  }
+  if (players === undefined || matches === undefined) return <LoadingState />
 
   const allRatings = calculateRatings(players, matches)
   const maxGames = Math.max(...allRatings.map(r => r.gamesPlayed), 0)
@@ -132,7 +261,7 @@ export default function HomePage() {
   const provisional = allRatings.filter(r => r.gamesPlayed > 0 && r.gamesPlayed < threshold)
   const unstarted = allRatings.filter(r => r.gamesPlayed === 0)
 
-  const history: Record<string, { win: boolean; pts: number }[]> = {}
+  const history: Record<string, Form> = {}
   players.forEach((p) => { history[p] = buildHistory(p, matches) })
 
   const thisMonth = matches.filter((m) => {
@@ -141,212 +270,165 @@ export default function HomePage() {
     return now.getTime() - d.getTime() < 30 * 24 * 3600 * 1000
   }).length
 
+  const [leader, second, third] = ratings
+
   return (
     <>
       <Nav />
       <main>
         {/* HERO */}
-        <div className={styles.hero}>
-          <svg className={styles.court} viewBox="0 0 800 300" xmlns="http://www.w3.org/2000/svg">
-            <rect x="100" y="30" width="600" height="240" fill="none" stroke="white" strokeWidth="2" />
-            <line x1="400" y1="30" x2="400" y2="270" stroke="white" strokeWidth="1" />
-            <rect x="200" y="30" width="400" height="240" fill="none" stroke="white" strokeWidth="1" />
-            <line x1="200" y1="150" x2="600" y2="150" stroke="white" strokeWidth="1.5" />
-            <circle cx="400" cy="150" r="4" fill="white" />
-          </svg>
-          <div className={styles.eyebrow}>Kenthurst · New South Wales</div>
-          <h1 className={styles.heroTitle}>
-            The <em>Flibustiers</em>
-            <br />
-            Doubles Rankings
-          </h1>
-          <div className={styles.heroDivider} />
-          <p className={styles.heroSub}>
-            UTR-style doubles ratings with activity multipliers. Play more, climb faster.
-          </p>
-          <div className={styles.heroStats}>
-            <div>
-              <div className={styles.statNum}>{players.length}</div>
-              <div className={styles.statLbl}>Players</div>
-            </div>
-            <div>
-              <div className={styles.statNum}>{matches.length}</div>
-              <div className={styles.statLbl}>Matches</div>
-            </div>
-            <div>
-              <div className={styles.statNum}>{thisMonth}</div>
-              <div className={styles.statLbl}>This Month</div>
-            </div>
-          </div>
-        </div>
-
-        {/* RATINGS */}
-        <div className={styles.section}>
-          <div className={styles.sectionHeader}>
-            <h2 className={styles.sectionTitle}>Doubles Ladder</h2>
-            <span className={styles.sectionBadge}>UTR-style · Activity Bonus</span>
-          </div>
-
-          <div className={styles.panel}>
-            <div className={styles.panelHeader}>
-              <span className={styles.panelLabel}>Player · Doubles Rating</span>
-              <span className={styles.panelLabel}>Games</span>
-            </div>
-            {ratings.map((r, i) => {
-              const av = avatarColor(r.name)
-              return (
-                <div
-                  key={r.name}
-                  className={`${styles.playerRow} ${i < 3 ? `${styles.podium} ${[styles.place1, styles.place2, styles.place3][i]}` : ''}`}
-                >
-                  <div className={`${styles.rank} ${i < 3 ? styles.rankTop : ''}`}>{i + 1}</div>
-                  <div className={styles.avatar} style={{ background: av.bg, color: av.color }}>
-                    {initials(r.name)}
-                  </div>
-                  <div className={styles.playerInfo}>
-                    <div className={styles.playerName}>{r.name}</div>
-                    {history[r.name] && history[r.name].length > 0 && (
-                      <div className={styles.historyStrip}>
-                        {[...history[r.name]].reverse().map((h, i) => (
-                          <div
-                            key={i}
-                            className={`${styles.histBox} ${h.win ? styles.histWin : styles.histLoss}`}
-                            title={`${h.win ? '+' : '-'}${h.pts.toFixed(2)}`}
-                          >
-                            {h.win ? '+' : '-'}{h.pts.toFixed(2)}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  <div style={{ textAlign: 'right', marginRight: '0.5rem' }}>
-                    <div className={styles.ratingScore}>{r.rating.toFixed(2)}</div>
-                    <div className={`${styles.ratingChange} ${r.ratingChange >= 0 ? styles.pos : styles.neg}`}>
-                      {r.ratingChange >= 0 ? '+' : ''}{r.ratingChange.toFixed(2)}
-                    </div>
-                  </div>
-                  <div className={styles.multCol}>
-                    <span className={styles.gamesCol}>{r.gamesPlayed}</span>
-                  </div>
+        <header className={styles.hero}>
+          <div className={styles.floodlight} aria-hidden="true" />
+          <Court />
+          <div className={styles.heroInner}>
+            <div className={styles.heroCopy}>
+              <p className={styles.eyebrow}>Kenthurst · New South Wales</p>
+              <h1 className={styles.heroTitle}>
+                The <em>Flibustiers</em>
+              </h1>
+              <p className={styles.heroKicker}>Doubles Rankings</p>
+              <p className={styles.heroSub}>
+                UTR-style doubles ratings with an activity bonus. Play more, climb faster.
+              </p>
+              <dl className={styles.heroStats}>
+                <div>
+                  <dt>Players</dt>
+                  <dd><CountUp value={players.length} /></dd>
                 </div>
-              )
-            })}
+                <div>
+                  <dt>Matches</dt>
+                  <dd><CountUp value={matches.length} delay={100} /></dd>
+                </div>
+                <div>
+                  <dt>Last 30 days</dt>
+                  <dd><CountUp value={thisMonth} delay={200} /></dd>
+                </div>
+              </dl>
+            </div>
 
-            {provisional.length > 0 && (
-              <>
-                <h3 style={{ marginTop: '2rem', marginBottom: '0.5rem', marginLeft: '2rem', fontSize: '1rem', fontWeight: 500, color: 'var(--text2)', letterSpacing: '0.05em' }}>
-                  Provisional
-                </h3>
-                <p style={{ fontSize: '0.75rem', color: 'var(--text3)', marginBottom: '1rem', marginLeft: '2rem', fontWeight: 300 }}>
-                  Fewer than {Math.ceil(threshold)} games played — not yet ranked
+            {leader && (
+              <aside className={styles.champion} aria-label="Current number one">
+                <div className={styles.championGlow} aria-hidden="true" />
+                <p className={styles.championLabel}>
+                  <span className={styles.championMedal} aria-hidden="true">1</span>
+                  Current No. 1
                 </p>
-                <div className={styles.panel}>
-                  <div className={styles.panelHeader}>
-                    <span className={styles.panelLabel}>Player · Rating</span>
-                    <span className={styles.panelLabel}>Games</span>
-                  </div>
-                  {provisional.map((r) => {
-                    const av = avatarColor(r.name)
-                    return (
-                      <div key={r.name} className={styles.playerRow}>
-                        <div className={styles.rank}>—</div>
-                        <div className={styles.avatar} style={{ background: av.bg, color: av.color }}>
-                          {initials(r.name)}
-                        </div>
-                        <div className={styles.playerInfo}>
-                          <div className={styles.playerName}>{r.name}</div>
-                          {history[r.name] && history[r.name].length > 0 && (
-                            <div className={styles.historyStrip}>
-                              {[...history[r.name]].reverse().map((h, i) => (
-                                <div key={i} className={`${styles.histBox} ${h.win ? styles.histWin : styles.histLoss}`}>
-                                  {h.win ? '+' : '-'}{h.pts.toFixed(2)}
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                        <div style={{ textAlign: 'right', marginRight: '0.5rem' }}>
-                          <div className={styles.ratingScore} style={{ color: 'var(--text2)' }}>{r.rating.toFixed(2)}</div>
-                          <div className={`${styles.ratingChange} ${r.ratingChange >= 0 ? styles.pos : styles.neg}`}>
-                            {r.ratingChange >= 0 ? '+' : ''}{r.ratingChange.toFixed(2)}
-                          </div>
-                        </div>
-                        <div className={styles.multCol}>
-                          <span className={styles.gamesCol}>{r.gamesPlayed}</span>
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              </>
-            )}
-
-            {unstarted.length > 0 && (
-              <>
-                <h3 style={{ marginTop: '2rem', marginBottom: '1rem', marginLeft: '2rem', fontSize: '1rem', fontWeight: 500, color: 'var(--text2)', letterSpacing: '0.05em' }}>
-                  Yet to play
-                </h3>
-                <div className={styles.panel}>
-                  <div className={styles.panelHeader}>
-                    <span className={styles.panelLabel}>Player</span>
-                    <span className={styles.panelLabel}>Starting Rating</span>
-                  </div>
-                  {unstarted.map((r) => {
-                    const av = avatarColor(r.name)
-                    return (
-                      <div key={r.name} className={styles.playerRow}>
-                        <div className={styles.rank}>—</div>
-                        <div className={styles.avatar} style={{ background: av.bg, color: av.color }}>
-                          {initials(r.name)}
-                        </div>
-                        <div className={styles.playerInfo}>
-                          <div className={styles.playerName}>{r.name}</div>
-                        </div>
-                        <div style={{ textAlign: 'right', marginRight: '0.5rem' }}>
-                          <div className={styles.ratingScore} style={{ color: 'var(--text3)' }}>4.00</div>
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              </>
+                <p className={styles.championName}>{leader.name}</p>
+                <p className={styles.championRating}>
+                  <CountUp value={leader.rating} decimals={2} duration={1600} delay={300} />
+                </p>
+                <p className={styles.championMeta}>
+                  {leader.gamesPlayed} games
+                  <span className={leader.ratingChange >= 0 ? styles.pos : styles.neg}>
+                    {signed(leader.ratingChange)} latest match day
+                  </span>
+                </p>
+                {(second || third) && (
+                  <ol className={styles.chasers} start={2}>
+                    {[second, third].filter(Boolean).map((p, i) => (
+                      <li key={p.name} className={PLACE_CLASS[i + 1]}>
+                        <span className={styles.chaserPlace}>{i + 2}</span>
+                        <span className={styles.chaserName}>{p.name}</span>
+                        <span className={styles.chaserRating}>{p.rating.toFixed(2)}</span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </aside>
             )}
           </div>
+        </header>
+
+        {/* LADDER */}
+        <section className={styles.section} aria-labelledby="ladder-title">
+          <div className={styles.sectionHeader}>
+            <h2 id="ladder-title" className={styles.sectionTitle}>Doubles Ladder</h2>
+            <span className={styles.sectionBadge}>UTR-style · Activity bonus</span>
+          </div>
+
+          <div className={styles.ladder}>
+            <LadderHead left="Player · Form" right="Games" />
+            <ol className={styles.rows}>
+              {ratings.map((r, i) => (
+                <PlayerRow key={r.name} r={r} index={i} rank={i + 1} form={history[r.name]} variant="ranked" />
+              ))}
+            </ol>
+          </div>
+
+          {provisional.length > 0 && (
+            <>
+              <div className={styles.subHeader}>
+                <h3 className={styles.subTitle}>Provisional</h3>
+                <p className={styles.subNote}>Fewer than {Math.ceil(threshold)} games played, not yet ranked</p>
+              </div>
+              <div className={styles.ladder}>
+                <LadderHead left="Player · Form" right="Games" />
+                <ul className={styles.rows}>
+                  {provisional.map((r, i) => (
+                    <PlayerRow key={r.name} r={r} index={i} form={history[r.name]} variant="provisional" />
+                  ))}
+                </ul>
+              </div>
+            </>
+          )}
+
+          {unstarted.length > 0 && (
+            <>
+              <div className={styles.subHeader}>
+                <h3 className={styles.subTitle}>Yet to play</h3>
+                <p className={styles.subNote}>Everyone starts at 4.00</p>
+              </div>
+              <div className={styles.ladder}>
+                <ul className={styles.rows}>
+                  {unstarted.map((r, i) => (
+                    <PlayerRow key={r.name} r={r} index={i} variant="unstarted" />
+                  ))}
+                </ul>
+              </div>
+            </>
+          )}
 
           {/* EXPLAINER */}
-          <div className={styles.explainer}>
-            <h3 className={styles.explainerTitle}>How ratings are calculated</h3>
-            <p className={styles.explainerText}>
-              A UTR-inspired system with an activity bonus that rewards players who show up
-              consistently. Your partner&apos;s rating and your own recent activity both influence
-              how fast you gain or lose points.
-            </p>
-            <pre className={styles.formula}>{`Scale        = 1.0 – 16.5  (UTR-style, starting rating 4.0)
+          <details className={styles.explainer}>
+            <summary className={styles.explainerSummary}>
+              <span className={styles.explainerTitle}>How ratings are calculated</span>
+              <svg className={styles.explainerChevron} width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </summary>
+            <div className={styles.explainerBody}>
+              <p className={styles.explainerText}>
+                A UTR-inspired system with an activity bonus that rewards players who show up
+                consistently. Your partner&apos;s rating and your own recent activity both influence
+                how fast you gain or lose points.
+              </p>
+              <pre className={styles.formula}>{`Scale        = 1.0 – 16.5  (UTR-style, starting rating 4.0)
 Performance  = 16.5 × (gamesWon / totalGames)^1.2
 New Rating   = OldRating + K × ActivityMult × (Performance − OldRating)
 ActivityMult = 1.0 + min(0.30, matchesLast60Days × 0.03)  →  wins boosted, losses softened
 K            = 0.15 (0.10 after 20 games for stability)
 Draw         = both pairs move toward midpoint of team averages`}</pre>
-            <div className={styles.factorsGrid}>
-              <div className={styles.factorCard}>
-                <div className={styles.factorName}>UTR Scale</div>
-                <div className={styles.factorDesc}>Ratings run 1.0 – 16.5. Everyone starts at 4.0. Top club players typically settle between 6 and 10.</div>
-              </div>
-              <div className={styles.factorCard}>
-                <div className={styles.factorName}>Performance Score</div>
-                <div className={styles.factorDesc}>Based on games won vs lost across all sets. 6-0 is far more rewarding than 7-5. Exponent of 1.2 amplifies dominant wins.</div>
-              </div>
-              <div className={styles.factorCard}>
-                <div className={styles.factorName}>Activity Bonus</div>
-                <div className={styles.factorDesc}>+3% per match in last 60 days, capped at +30%. Boosts wins and softens losses — regulars benefit most.</div>
-              </div>
-              <div className={styles.factorCard}>
-                <div className={styles.factorName}>Doubles Split</div>
-                <div className={styles.factorDesc}>Both partners move toward the same performance score. Draws move both pairs toward their combined average.</div>
+              <div className={styles.factorsGrid}>
+                <div className={styles.factorCard}>
+                  <div className={styles.factorName}>UTR Scale</div>
+                  <div className={styles.factorDesc}>Ratings run 1.0 – 16.5. Everyone starts at 4.0. Top club players typically settle between 6 and 10.</div>
+                </div>
+                <div className={styles.factorCard}>
+                  <div className={styles.factorName}>Performance Score</div>
+                  <div className={styles.factorDesc}>Based on games won vs lost across all sets. 6-0 is far more rewarding than 7-5. Exponent of 1.2 amplifies dominant wins.</div>
+                </div>
+                <div className={styles.factorCard}>
+                  <div className={styles.factorName}>Activity Bonus</div>
+                  <div className={styles.factorDesc}>+3% per match in last 60 days, capped at +30%. Boosts wins and softens losses — regulars benefit most.</div>
+                </div>
+                <div className={styles.factorCard}>
+                  <div className={styles.factorName}>Doubles Split</div>
+                  <div className={styles.factorDesc}>Both partners move toward the same performance score. Draws move both pairs toward their combined average.</div>
+                </div>
               </div>
             </div>
-          </div>
-        </div>
+          </details>
+        </section>
       </main>
       <footer className={styles.footer}>
         © 2026 <em>The Kenthurst Flibustiers</em> · Kenthurst, NSW · Play hard, play fair
