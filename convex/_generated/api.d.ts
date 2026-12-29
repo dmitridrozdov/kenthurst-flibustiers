@@ -11,6 +11,7 @@
 import type * as matches from "../matches.js";
 import type * as players from "../players.js";
 import type * as seasons from "../seasons.js";
+import type * as weather from "../weather.js";
 
 import type {
   ApiFromModules,
@@ -22,6 +23,7 @@ declare const fullApi: ApiFromModules<{
   matches: typeof matches;
   players: typeof players;
   seasons: typeof seasons;
+  weather: typeof weather;
 }>;
 
 /**

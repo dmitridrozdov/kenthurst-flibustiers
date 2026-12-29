@@ -1,0 +1,162 @@
+/* backdrop-filter makes the card its own stacking context, so it must sit above
+   the content below for the player menu to overlap it */
+.card {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: 1rem 1.5rem;
+  margin-bottom: 1.75rem;
+  padding: 1.2rem 1.35rem;
+  background: var(--bg2);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge);
+  border: 1px dashed rgba(232, 204, 110, 0.4);
+  border-radius: var(--radius);
+  animation: charmIn 0.6s var(--ease-out) both;
+}
+
+@keyframes charmIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: 400;
+  font-style: italic;
+  color: var(--text);
+}
+
+.text {
+  margin-top: 0.3rem;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: var(--text2);
+}
+
+.controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.signer {
+  min-width: 0;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 52px;
+  padding: 0 1.15rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(180deg, var(--gold2), var(--gold));
+  color: #1a1405;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 10px 26px -12px rgba(232, 204, 110, 0.6);
+  transition: transform 0.2s var(--ease-out), filter 0.2s;
+}
+
+.btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.05);
+}
+
+.btn:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.error {
+  grid-column: 1 / -1;
+  font-size: var(--fs-sm);
+  color: var(--red);
+}
+
+/* after today's attempt */
+.done {
+  grid-template-columns: auto minmax(0, 1fr);
+  border-style: solid;
+  border-color: rgba(232, 204, 110, 0.35);
+}
+
+.doneIcon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--gold2);
+  background: rgba(232, 204, 110, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(232, 204, 110, 0.35);
+  animation: sparkle 2.4s ease-in-out infinite;
+}
+
+@keyframes sparkle {
+  50% { box-shadow: inset 0 0 0 1px rgba(232, 204, 110, 0.35), 0 0 18px rgba(232, 204, 110, 0.35); }
+}
+
+.kicker {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.message {
+  margin-top: 0.35rem;
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-style: italic;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.meta {
+  margin-top: 0.4rem;
+  font-size: var(--fs-sm);
+  color: var(--text3);
+}
+
+@media (max-width: 760px) {
+  .card {
+    grid-template-columns: 1fr;
+  }
+
+  .done {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .controls {
+    grid-template-columns: 1fr;
+  }
+
+  .buttons {
+    justify-content: stretch;
+  }
+
+  .btn {
+    flex: 1;
+    justify-content: center;
+  }
+}

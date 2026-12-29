@@ -16,7 +16,7 @@ export const add = mutation({
     if (!trimmed) throw new Error("Name required")
     const existing = await ctx.db
       .query("players")
-      .filter((q) => q.eq(q.field("name"), trimmed))
+      .withIndex("by_name", (q) => q.eq("name", trimmed))
       .first()
     if (existing) return existing._id
     return await ctx.db.insert("players", { name: trimmed })
