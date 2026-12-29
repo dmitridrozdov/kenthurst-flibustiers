@@ -291,7 +291,6 @@ export default function HomePage() {
 
             {leader && (
               <aside className={styles.champion} aria-label="Current number one">
-                <div className={styles.championGlow} aria-hidden="true" />
                 <p className={styles.championLabel}>
                   <span className={styles.championMedal} aria-hidden="true">1</span>
                   Current No. 1

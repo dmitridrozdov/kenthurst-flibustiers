@@ -172,9 +172,7 @@
   overflow: hidden;
   padding: 1.75rem 1.75rem 1.5rem;
   border-radius: var(--radius);
-  background:
-    linear-gradient(160deg, rgba(232, 204, 110, 0.10), rgba(232, 204, 110, 0) 45%),
-    var(--bg2);
+  background: var(--bg2);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
   border: 1px solid rgba(232, 204, 110, 0.28);
@@ -183,17 +181,6 @@
     0 30px 60px -30px rgba(0, 0, 0, 0.7),
     0 0 0 1px rgba(0, 0, 0, 0.2);
   animation: rise 1s var(--ease-out) 0.25s both;
-}
-
-.championGlow {
-  position: absolute;
-  top: -40%;
-  right: -30%;
-  width: 80%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(232, 204, 110, 0.22), transparent 65%);
-  pointer-events: none;
 }
 
 .championLabel {
