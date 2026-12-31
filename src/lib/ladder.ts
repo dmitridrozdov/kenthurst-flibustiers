@@ -5,13 +5,13 @@ import { Match, PlayerRating } from './types'
  *
  * - Seasons listed in LEGACY_FROZEN use the original system, calculated once as
  *   at the given moment so they never change again.
- * - Every other season uses the UTR-style system below, starting each player from
- *   their final UTR-style rating of the previous season.
+ * - Every other season uses the UTR-style system below, with everyone starting
+ *   the season at UTR.START.
  */
 
 export const UTR = {
   SCALE: 8, // rating points for winning 100% of games instead of 50%
-  WINDOW: 20, // most recent match ratings averaged
+  WINDOW: 30, // most recent match ratings averaged
   START: 4.0, // starting rating for brand-new players
   MIN: 1,
   MAX: 16.5,
@@ -190,29 +190,19 @@ export function legacyLadder(season: string, players: string[], matches: Match[]
 
 // ── ALL SEASONS ───────────────────────────────────────────────
 /**
- * Returns a function giving the ladder for any season. `seasons` is newest first;
- * each UTR-style season is seeded from the one before it.
+ * Returns a function giving the ladder for any season. Every UTR-style season
+ * starts fresh, with everyone at UTR.START.
  */
 export function buildLadders(seasons: string[], players: string[], allMatches: Match[]) {
   const cache: Record<string, Ladder> = {}
   const matchesOf = (s: string) => allMatches.filter((m) => m.season === s)
-
-  // final UTR-style ratings of a season, used to seed the next one
-  const finalUtr = (s: string): Record<string, number> => {
-    const ladder = LEGACY_FROZEN[s] ? utrLadder(s, players, matchesOf(s), seedsFor(s)) : ladderFor(s)
-    return Object.fromEntries(ladder.ratings.map((r) => [r.name, r.rating]))
-  }
-  const seedsFor = (s: string): Record<string, number> => {
-    const prev = seasons[seasons.indexOf(s) + 1]
-    return prev ? finalUtr(prev) : {}
-  }
 
   function ladderFor(s: string): Ladder {
     if (cache[s]) return cache[s]
     const frozen = LEGACY_FROZEN[s]
     cache[s] = frozen
       ? legacyLadder(s, players, matchesOf(s), new Date(frozen).getTime())
-      : utrLadder(s, players, matchesOf(s), seedsFor(s))
+      : utrLadder(s, players, matchesOf(s), {})
     return cache[s]
   }
 
