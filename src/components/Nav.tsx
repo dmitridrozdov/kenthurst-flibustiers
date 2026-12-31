@@ -20,6 +20,12 @@ const ICONS: Record<string, React.ReactNode> = {
     </>
   ),
   analytics: <path d="M4 20V11M10 20V5M16 20v-7M22 20H2" />,
+  court: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="1.5" />
+      <path d="M3 12h18M7 4v16M17 4v16M7 8h10M7 16h10" />
+    </>
+  ),
   trophy: (
     <>
       <path d="M7 4h10v5a5 5 0 0 1-10 0V4z" />
@@ -32,6 +38,7 @@ const moreLinks = [
   { href: '/weather', label: 'Weather', icon: 'weather' },
   { href: '/analytics', label: 'Analytics', icon: 'analytics' },
   { href: '/open', label: 'Kenthurst Open', icon: 'trophy' },
+  { href: '/courts', label: 'Courts', icon: 'court' },
 ]
 
 export default function Nav() {

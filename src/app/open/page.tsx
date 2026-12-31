@@ -43,12 +43,9 @@ function Seeds() {
   const now = ladderFor(current)
   const previous = seasons[seasons.indexOf(current) + 1]
   let ranked = splitLadder(now.ratings).ranked
-  // early in a season nobody is ranked yet: order last season's ranked players by their starting rating
+  // early in a season nobody is ranked yet, so fall back to last season's final ladder
   const usingLast = ranked.length === 0 && !!previous
-  if (usingLast && previous) {
-    const lastRanked = new Set(splitLadder(ladderFor(previous).ratings).ranked.map(r => r.name))
-    ranked = now.ratings.filter(r => lastRanked.has(r.name))
-  }
+  if (usingLast && previous) ranked = splitLadder(ladderFor(previous).ratings).ranked
   ranked = ranked.slice(0, SEED_COUNT)
 
   if (ranked.length === 0) {
@@ -59,7 +56,7 @@ function Seeds() {
     <>
     {usingLast && (
       <p className={styles.note}>
-        Based on {current} starting ratings (carried over from {previous}) until {current} matches are played.
+        Based on the {previous} final ladder until {current} matches are played.
       </p>
     )}
     <ol className={styles.seeds}>

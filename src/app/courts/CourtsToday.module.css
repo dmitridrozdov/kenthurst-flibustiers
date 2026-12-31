@@ -1,0 +1,310 @@
+.card {
+  --label-w: 5.25rem;
+  --gap: 0.75rem;
+  --free: rgba(125, 209, 110, 0.16);
+  --free-edge: rgba(125, 209, 110, 0.34);
+  --booked: rgba(176, 198, 236, 0.62);
+  padding: clamp(1.1rem, 3vw, 1.6rem);
+  background: var(--bg2);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--glass-edge);
+}
+
+.head {
+  margin-bottom: 1.25rem;
+}
+
+.eyebrow {
+  font-size: var(--fs-xs);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text3);
+  margin-bottom: 0.45rem;
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  color: var(--text);
+}
+
+.sub {
+  margin-top: 0.35rem;
+  font-size: var(--fs-sm);
+  color: var(--text2);
+}
+
+.note {
+  font-size: var(--fs-sm);
+  color: var(--text2);
+}
+
+.note a,
+.book {
+  color: var(--gold2);
+  text-decoration: none;
+}
+
+.note a:hover,
+.book:hover {
+  text-decoration: underline;
+}
+
+.skeleton {
+  height: 13rem;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--bg3) 0%, var(--bg4) 50%, var(--bg3) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+/* ── CHART ─────────────────────────────── */
+.chart {
+  position: relative;
+}
+
+.axis {
+  position: relative;
+  height: 1.25rem;
+  margin-left: calc(var(--label-w) + var(--gap));
+  margin-bottom: 0.4rem;
+}
+
+.tick {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text3);
+  white-space: nowrap;
+}
+
+.tick > span {
+  visibility: hidden;
+}
+
+.tickLabel > span {
+  visibility: visible;
+}
+
+.rows {
+  list-style: none;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: var(--label-w) 1fr;
+  gap: var(--gap);
+  align-items: center;
+  opacity: 0;
+  animation: rowIn 0.5s var(--ease-out) forwards;
+}
+
+@keyframes rowIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+.court {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.dotFree { background: var(--green-light); box-shadow: 0 0 0 3px rgba(125, 209, 110, 0.16); }
+.dotBusy { background: var(--booked); }
+.dotClosed { background: var(--text3); opacity: 0.5; }
+
+.track {
+  position: relative;
+  height: 1.75rem;
+  border-radius: 6px;
+  overflow: hidden;
+  /* hour gridlines */
+  background-image: repeating-linear-gradient(90deg, transparent 0, transparent calc(100% / 15 - 1px), var(--border) calc(100% / 15 - 1px), var(--border) calc(100% / 15));
+}
+
+.trackClosed {
+  background: repeating-linear-gradient(135deg, transparent 0 6px, var(--border) 6px 7px);
+}
+
+.openSpan {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--free);
+  border: 1px solid var(--free-edge);
+  border-radius: 6px;
+}
+
+.block {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  min-width: 3px;
+  background: var(--booked);
+  border-radius: 4px;
+  /* 2px gap between neighbouring bookings */
+  box-shadow: 0 0 0 1px var(--bg-solid);
+  transition: filter 0.15s;
+}
+
+.block:hover {
+  filter: brightness(1.2);
+}
+
+.blockClosed {
+  background: repeating-linear-gradient(135deg, rgba(255, 107, 74, 0.55) 0 4px, rgba(255, 107, 74, 0.25) 4px 8px);
+}
+
+.blockPast {
+  opacity: 0.45;
+}
+
+/* the part of the day that has gone */
+.past {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: rgba(10, 17, 32, 0.5);
+  pointer-events: none;
+}
+
+.nowLayer {
+  position: absolute;
+  top: 1.65rem;
+  bottom: -0.25rem;
+  left: calc(var(--label-w) + var(--gap));
+  right: 0;
+  pointer-events: none;
+}
+
+.nowLine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--gold);
+  border-radius: 1px;
+  box-shadow: 0 0 10px rgba(212, 180, 74, 0.45);
+}
+
+.nowTag {
+  position: absolute;
+  top: -1.55rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.05rem 0.4rem;
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bg);
+  background: var(--gold);
+  border-radius: 999px;
+}
+
+/* ── FOOT ──────────────────────────────── */
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  margin-top: 1.1rem;
+}
+
+.legend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  font-size: var(--fs-xs);
+  color: var(--text2);
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.swatch {
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.swatchFree { background: var(--free); border: 1px solid var(--free-edge); }
+.swatchBooked { background: var(--booked); }
+.swatchNow { width: 2px; height: 12px; background: var(--gold); border-radius: 1px; }
+
+.book {
+  font-size: var(--fs-sm);
+}
+
+.list {
+  margin-top: 0.9rem;
+  font-size: var(--fs-sm);
+  color: var(--text2);
+}
+
+.list summary {
+  cursor: pointer;
+  color: var(--text3);
+  font-size: var(--fs-xs);
+}
+
+.list ul {
+  list-style: none;
+  display: grid;
+  gap: 0.3rem;
+  margin-top: 0.6rem;
+}
+
+.list b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+@media (max-width: 520px) {
+  .card {
+    --label-w: 4.4rem;
+    --gap: 0.5rem;
+  }
+  .court {
+    font-size: var(--fs-xs);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row { animation: none; opacity: 1; }
+  .skeleton { animation: none; }
+}

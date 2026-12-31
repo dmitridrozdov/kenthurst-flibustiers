@@ -302,7 +302,7 @@ export default function HomePage() {
               </p>
               <p className={styles.freshText}>
                 {isCurrent
-                  ? `New season, new UTR-style ratings. Everyone starts from their ${previous ?? 'previous'} rating (new players at ${UTR.START.toFixed(2)}). Record the first match to get the ladder moving.`
+                  ? `New season, new UTR-style ratings. Everyone starts at ${UTR.START.toFixed(2)}. Record the first match to get the ladder moving.`
                   : 'Nothing was recorded this season.'}
               </p>
               <div className={styles.freshActions}>
@@ -338,9 +338,7 @@ export default function HomePage() {
               <div className={styles.subHeader}>
                 <h3 className={styles.subTitle}>Yet to play</h3>
                 <p className={styles.subNote}>
-                  {ladder.system === 'utr' && previous
-                    ? `Starting from their ${previous} rating; new players start at ${UTR.START.toFixed(2)}`
-                    : 'Everyone starts at 4.00'}
+                  Everyone starts at {UTR.START.toFixed(2)}
                 </p>
               </div>
               <div className={styles.ladder}>
@@ -387,7 +385,7 @@ Your rating   = average of your last ${UTR.WINDOW} results, newer ones counting 
                   </div>
                   <div className={styles.factorCard}>
                     <div className={styles.factorName}>Each season</div>
-                    <div className={styles.factorDesc}>You start from your final rating of the previous season, which fades out as new results come in. New players start at {UTR.START.toFixed(2)}.</div>
+                    <div className={styles.factorDesc}>Everyone starts the season at {UTR.START.toFixed(2)}, so the first few results move ratings the most. Last season&apos;s ladder stays in the archive.</div>
                   </div>
                 </div>
               </div>
