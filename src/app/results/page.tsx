@@ -1,12 +1,12 @@
 'use client'
 
-import { useQuery } from 'convex/react'
-import { api } from '../../../convex/_generated/api'
+import { useMemo } from 'react'
 import Nav from '@/components/Nav'
 import Footer from '@/components/Footer'
 import CountUp from '@/components/CountUp'
 import ResultsList, { parseSets } from '@/components/ResultsList'
-import { useSeason } from '@/lib/season'
+import { useLadders } from '@/lib/useLadders'
+import { changesByMatch } from '@/lib/ladder'
 import SeasonPicker from '@/components/SeasonPicker'
 import styles from './results.module.css'
 
@@ -29,8 +29,9 @@ function Hero({ children, eyebrow, picker }: { children?: React.ReactNode; eyebr
 }
 
 export default function ResultsPage() {
-  const { season, current, seasons, isCurrent, setSeason } = useSeason()
-  const matches = useQuery(api.matches.listBySeason, season ? { season } : 'skip')
+  const { matches: allMatches, ladderFor, season, current, seasons, isCurrent, setSeason } = useLadders()
+  const matches = useMemo(() => (allMatches && season ? allMatches.filter(m => m.season === season) : undefined), [allMatches, season])
+  const changes = useMemo(() => (ladderFor && season ? changesByMatch(ladderFor(season)) : undefined), [ladderFor, season])
 
   if (matches === undefined || !season) {
     return (
@@ -83,7 +84,7 @@ export default function ResultsPage() {
           </dl>
         </Hero>
         <div className={styles.section}>
-          <ResultsList latest={latest} previous={previous} season={season} isCurrent={isCurrent} />
+          <ResultsList latest={latest} previous={previous} season={season} isCurrent={isCurrent} changes={changes} />
         </div>
       </main>
       <Footer />

@@ -466,3 +466,63 @@
     font-size: var(--fs-sm);
   }
 }
+
+/* ── RATING CHANGES ───────────────────────────────────────── */
+.changes {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.8rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--border);
+}
+
+.changeTeam {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.change {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 4.6rem;
+  align-items: baseline;
+  gap: 0.2rem 0.75rem;
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.changeName {
+  color: var(--text2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.changeFromTo {
+  color: var(--text3);
+}
+
+.changeAfter {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.changeDelta {
+  text-align: right;
+  font-weight: 600;
+  color: var(--text3);
+}
+
+.changeDelta span {
+  font-size: 0.6rem;
+}
+
+.up { color: var(--green-light); }
+.down { color: var(--red); }
+
+.changeMatch {
+  grid-column: 1 / -1;
+  margin-top: -0.15rem;
+  font-size: 0.68rem;
+  color: var(--text3);
+  letter-spacing: 0.02em;
+}

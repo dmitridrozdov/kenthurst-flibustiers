@@ -1,0 +1,295 @@
+/* ── BALANCED PAIRS ───────────────────────────────────────── */
+.section {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: clamp(1.5rem, 4vw, 2.5rem) 1.5rem 2rem;
+}
+
+.header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 5vw, 2.75rem);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  color: var(--text);
+}
+
+.title em {
+  font-style: italic;
+  background: linear-gradient(100deg, var(--gold3) 0%, var(--gold2) 40%, var(--gold) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  padding-right: 0.08em;
+}
+
+.badge {
+  font-size: var(--fs-xs);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold);
+  border: 1px solid rgba(212, 180, 74, 0.45);
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-weight: 500;
+}
+
+.intro {
+  max-width: 62ch;
+  margin-bottom: 1.5rem;
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  color: var(--text3);
+}
+
+.card,
+.court {
+  background: var(--bg2);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.card {
+  padding: 1.1rem 1.25rem 1.25rem;
+}
+
+.pickerHead,
+.courtsRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.label {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text3);
+}
+
+.count {
+  font-size: var(--fs-sm);
+  color: var(--gold2);
+  font-variant-numeric: tabular-nums;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.85rem;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  min-height: 38px;
+  padding: 0.45rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid var(--border2);
+  background: transparent;
+  color: var(--text2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s, color 0.2s;
+}
+
+.chip:hover {
+  border-color: rgba(232, 204, 110, 0.45);
+  color: var(--text);
+}
+
+.chipOn {
+  background: rgba(232, 204, 110, 0.14);
+  border-color: rgba(232, 204, 110, 0.6);
+  color: var(--text);
+}
+
+.chipRating {
+  font-size: 0.72rem;
+  color: var(--text3);
+  font-variant-numeric: tabular-nums;
+}
+
+.chipOn .chipRating {
+  color: var(--gold2);
+}
+
+.courtsRow {
+  margin-top: 1.1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--border2);
+}
+
+.segmented button {
+  min-width: 40px;
+  min-height: 32px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.segmented .segOn {
+  background: var(--gold2);
+  color: var(--bg-solid);
+  font-weight: 600;
+}
+
+.empty {
+  margin-top: 1.25rem;
+  font-size: var(--fs-sm);
+  color: var(--text3);
+}
+
+.courts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0.9rem;
+  margin-top: 1.25rem;
+}
+
+.court {
+  padding: 0.95rem 1.15rem 1.1rem;
+  animation: rise 0.5s var(--ease-out) both;
+}
+
+.court:nth-child(2) { animation-delay: 0.06s; }
+.court:nth-child(3) { animation-delay: 0.12s; }
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+.courtHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.6rem;
+}
+
+.courtName {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+
+.balance {
+  font-size: var(--fs-xs);
+  color: var(--text3);
+  font-variant-numeric: tabular-nums;
+}
+
+.balanceGood {
+  color: var(--green-light);
+}
+
+.team {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.2rem 0;
+}
+
+.names {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.amp {
+  font-family: var(--font-display);
+  font-style: italic;
+  color: var(--text3);
+  padding: 0 0.1em;
+}
+
+.teamRating {
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  color: var(--text2);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  margin-top: 1rem;
+}
+
+.sitting {
+  font-size: var(--fs-sm);
+  color: var(--text3);
+}
+
+.sitting strong {
+  color: var(--text2);
+  font-weight: 600;
+}
+
+.shuffle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 40px;
+  padding: 0.5rem 1.1rem;
+  border-radius: 999px;
+  border: 1px solid rgba(232, 204, 110, 0.5);
+  background: transparent;
+  color: var(--gold2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.shuffle:hover {
+  background: rgba(232, 204, 110, 0.1);
+}
+
+@media (max-width: 640px) {
+  .section {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  .card {
+    padding: 1rem;
+  }
+}
