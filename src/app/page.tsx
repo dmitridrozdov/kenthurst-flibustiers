@@ -6,6 +6,7 @@ import { useLadders } from '@/lib/useLadders'
 import Nav from '@/components/Nav'
 import CountUp from '@/components/CountUp'
 import Footer from '@/components/Footer'
+import PairUp from '@/components/PairUp'
 import { initials, avatarColor } from '@/lib/avatar'
 import SeasonPicker from '@/components/SeasonPicker'
 import Link from 'next/link'
@@ -404,6 +405,14 @@ Draw         = both pairs move toward the midpoint of team averages`}</pre>
             )}
           </details>
         </section>
+
+        {isCurrent && ladder.system === 'utr' && (
+          <PairUp
+            players={players}
+            ratings={Object.fromEntries(ladder.ratings.map(r => [r.name, r.rating]))}
+            matches={matches}
+          />
+        )}
       </main>
       <Footer />
     </>
