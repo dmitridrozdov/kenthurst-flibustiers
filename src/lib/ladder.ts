@@ -27,6 +27,8 @@ export type RatingPoint = {
   rating: number // rating after this match
   delta: number // change caused by this match
   match?: number // UTR-style match rating for this match
+  matchId?: string // the match that caused this change
+  before?: number // rating going into this match
 }
 
 export type Ladder = {
@@ -104,7 +106,7 @@ export function utrLadder(season: string, players: string[], matches: Match[], s
     const apply = (p: string, before: number, playerMatch: number) => {
       ;(results[p] ??= []).push(playerMatch)
       const after = rating(p)
-      ;(history[p] ??= []).push({ date: m.date, rating: round2(after), delta: round2(after - before), match: round2(playerMatch) })
+      ;(history[p] ??= []).push({ date: m.date, rating: round2(after), delta: round2(after - before), match: round2(playerMatch), matchId: m._id, before: round2(before) })
     }
     // each player is credited with how far their team played above or below its own strength
     teamA.forEach((p, i) => apply(p, ra[i], clamp(ra[i] + (matchA - strengthA))))
@@ -177,7 +179,7 @@ export function legacyLadder(season: string, players: string[], matches: Match[]
       })
     }
     all.forEach((p) => {
-      ;(history[p] ??= []).push({ date: m.date, rating: ratings[p], delta: round2(ratings[p] - before[p]) })
+      ;(history[p] ??= []).push({ date: m.date, rating: ratings[p], delta: round2(ratings[p] - before[p]), matchId: m._id, before: before[p] })
     })
   }
 
@@ -219,4 +221,21 @@ export function splitLadder(ratings: PlayerRating[]) {
     provisional: ratings.filter((r) => r.gamesPlayed > 0 && r.gamesPlayed < threshold),
     unstarted: ratings.filter((r) => r.gamesPlayed === 0),
   }
+}
+
+// ── PER-MATCH CHANGES ─────────────────────────────────────────
+export type MatchChange = { player: string; before: number; after: number; delta: number; match?: number }
+
+/** Every player's rating change, keyed by match id. */
+export function changesByMatch(ladder: Ladder): Record<string, Record<string, MatchChange>> {
+  const out: Record<string, Record<string, MatchChange>> = {}
+  for (const [player, points] of Object.entries(ladder.history)) {
+    for (const p of points) {
+      if (!p.matchId) continue
+      const before = p.before ?? round2(p.rating - p.delta)
+      // shown delta matches the two rounded ratings, so before + delta = after on screen
+      ;(out[p.matchId] ??= {})[player] = { player, before, after: p.rating, delta: round2(p.rating - before), match: p.match }
+    }
+  }
+  return out
 }

@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { Match } from '@/lib/types'
+import type { MatchChange } from '@/lib/ladder'
 import styles from '../app/results/results.module.css'
 
 type SetScore = { a: number; b: number; tiebreak?: number }
@@ -32,8 +33,43 @@ function matchKey(m: Match, i: number) {
   return m._id ?? m.id ?? `${m.date}-${i}`
 }
 
+type Changes = Record<string, Record<string, MatchChange>>
+
+const signed = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n).toFixed(2)
+
+// ── RATING CHANGES ────────────────────────────────────────────
+function RatingChanges({ m, changes }: { m: Match; changes: Record<string, MatchChange> }) {
+  const row = (name: string) => {
+    const c = changes[name]
+    if (!c) return null
+    const dir = c.delta > 0 ? styles.up : c.delta < 0 ? styles.down : ''
+    return (
+      <div key={name} className={styles.change}>
+        <dt className={styles.changeName}>{name}</dt>
+        <dd className={styles.changeFromTo}>
+          {c.before.toFixed(2)} <span aria-label="to">→</span> <span className={styles.changeAfter}>{c.after.toFixed(2)}</span>
+        </dd>
+        <dd className={`${styles.changeDelta} ${dir}`}>
+          <span aria-hidden="true">{c.delta > 0 ? '▲' : c.delta < 0 ? '▼' : '•'}</span> {signed(c.delta)}
+        </dd>
+        {c.match !== undefined && (
+          <dd className={styles.changeMatch} title="This player's rating for this match alone">
+            played {c.match.toFixed(2)}
+          </dd>
+        )}
+      </div>
+    )
+  }
+  return (
+    <dl className={styles.changes} aria-label="Rating changes">
+      <div className={styles.changeTeam}>{[m.winner, m.partner1].map(row)}</div>
+      <div className={styles.changeTeam}>{[m.loser, m.partner2].map(row)}</div>
+    </dl>
+  )
+}
+
 // ── SCOREBOARD CARD ───────────────────────────────────────────
-export function MatchCard({ m, index }: { m: Match; index: number }) {
+export function MatchCard({ m, index, changes }: { m: Match; index: number; changes?: Record<string, MatchChange> }) {
   const sets = parseSets(m.score)
   const draw = isDrawn(m, sets)
 
@@ -76,11 +112,12 @@ export function MatchCard({ m, index }: { m: Match; index: number }) {
         {team('a')}
         {team('b')}
       </div>
+      {changes && <RatingChanges m={m} changes={changes} />}
     </article>
   )
 }
 
-function MatchDay({ date, matches, featured }: { date: string; matches: Match[]; featured?: boolean }) {
+function MatchDay({ date, matches, featured, changes }: { date: string; matches: Match[]; featured?: boolean; changes?: Changes }) {
   return (
     <section className={styles.day}>
       <header className={styles.dayHeader}>
@@ -93,19 +130,20 @@ function MatchDay({ date, matches, featured }: { date: string; matches: Match[];
         </span>
       </header>
       <div className={styles.grid}>
-        {matches.map((m, i) => <MatchCard key={matchKey(m, i)} m={m} index={i} />)}
+        {matches.map((m, i) => <MatchCard key={matchKey(m, i)} m={m} index={i} changes={m._id ? changes?.[m._id] : undefined} />)}
       </div>
     </section>
   )
 }
 
 export default function ResultsList({
-  latest, previous, season, isCurrent = true,
+  latest, previous, season, isCurrent = true, changes,
 }: {
   latest: Match[]
   previous: Match[]
   season?: string
   isCurrent?: boolean
+  changes?: Changes
 }) {
   const [open, setOpen] = useState(false)
 
@@ -129,7 +167,7 @@ export default function ResultsList({
           <p>{isCurrent ? 'Record the first result of the season and it will appear here.' : 'Nothing was recorded this season.'}</p>
         </div>
       ) : (
-        <MatchDay date={latest[0].date} matches={latest} featured />
+        <MatchDay date={latest[0].date} matches={latest} featured changes={changes} />
       )}
 
       {previousDays.length > 0 && (
@@ -159,7 +197,7 @@ export default function ResultsList({
                 return (
                   <div key={date}>
                     {showMonth && <h3 className={styles.month}>{month}</h3>}
-                    <MatchDay date={date} matches={ms} />
+                    <MatchDay date={date} matches={ms} changes={changes} />
                   </div>
                 )
               })}
